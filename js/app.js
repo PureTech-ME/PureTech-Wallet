@@ -64,6 +64,8 @@ function showToast(message, type = "success") {
 let activeConfirmCleanup = null;
 let activePwdCleanup = null;
 let activeCurrMigrateCleanup = null;
+let activeTourCloseCleanup = null;
+let activeTourRefresh = null;
 const modalFocusReturnMap = new WeakMap();
 
 function getFocusableElements(container) {
@@ -112,6 +114,10 @@ function dismissDialogById(modal) {
   }
   if (modal.id === "currencyMigrateModal" && typeof activeCurrMigrateCleanup === "function") {
     activeCurrMigrateCleanup("cancel");
+    return;
+  }
+  if (modal.id === "tourTooltip" && typeof activeTourCloseCleanup === "function") {
+    activeTourCloseCleanup();
     return;
   }
   closeAccessibleModal(modal);
@@ -637,6 +643,8 @@ function updateLanguageUI() {
       btn.setAttribute("aria-pressed", "false");
     }
   });
+
+  if (typeof activeTourRefresh === "function") activeTourRefresh();
 
   document.querySelectorAll(".curr-tag").forEach((el) => {
     el.textContent = appState.settings.currency;
@@ -2203,6 +2211,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   }
 
+  let triggerOnboardingTour = null;
+
   checkPinSecurityOnStartup();
 
   document.getElementById("pinUnlockForm")?.addEventListener("submit", async (e) => {
@@ -2216,6 +2226,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       closeAccessibleModal(document.getElementById("pinLockScreen"));
       if (errorMsg) errorMsg.classList.add("hidden");
       document.getElementById("pinUnlockInput").value = "";
+      setTimeout(() => {
+        if (typeof triggerOnboardingTour === "function") triggerOnboardingTour();
+      }, 240);
     } else {
       if (errorMsg) errorMsg.classList.remove("hidden");
       const inp = document.getElementById("pinUnlockInput");
@@ -4683,6 +4696,393 @@ document.addEventListener("DOMContentLoaded", async () => {
       showToast(isAr ? 'تم تصفير المحفظة بالكامل والبدء من الصفر' : (isEs ? 'Base de datos restablecida con éxito' : 'Database successfully wiped clean'));
     }
   });
+
+  // ========================================================================
+  // 16. FIRST-TIME MOBILE PWA ONBOARDING TOUR CONTROLLER (UI-Only Guide)
+  // ========================================================================
+  const TOUR_STORAGE_KEY = "puretech_wallet_tour_seen_v1";
+  const TOUR_STEPS = [
+    {
+      selectors: ["#heroTourAnchor"],
+      titleKey: "tour_step1_title",
+      descKey: "tour_step1_desc",
+      padding: 10,
+      prefer: "below"
+    },
+    {
+      selectors: ["#globalContextBar"],
+      titleKey: "tour_step2_title",
+      descKey: "tour_step2_desc",
+      padding: 8,
+      prefer: "below"
+    },
+    {
+      selectors: ["#workspaceNavTabs"],
+      titleKey: "tour_step3_title",
+      descKey: "tour_step3_desc",
+      padding: 6,
+      prefer: "below"
+    },
+    {
+      selectors: ["#headerControlsGroup"],
+      titleKey: "tour_step4_title",
+      descKey: "tour_step4_desc",
+      padding: 6,
+      prefer: "below"
+    },
+    {
+      selectors: ["#btnMobileQuickLog", "#btnOpenQuickLog"],
+      titleKey: "tour_step5_title",
+      descKey: "tour_step5_desc",
+      padding: 8,
+      prefer: "auto"
+    }
+  ];
+
+  const tourState = {
+    active: false,
+    stepIdx: 0,
+    prevFocus: null,
+    rafId: 0
+  };
+
+  function resolveVisibleTourTarget(selectors) {
+    const hasLayout = typeof window.getComputedStyle === "function" && typeof document.querySelector === "function";
+    for (const sel of selectors) {
+      const el = document.querySelector?.(sel) || (sel.startsWith("#") ? document.getElementById(sel.slice(1)) : null);
+      if (!el) continue;
+      if (!hasLayout) return el;
+      const cs = window.getComputedStyle(el);
+      if (cs && (cs.display === "none" || cs.visibility === "hidden")) continue;
+      const rect = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null;
+      if (rect && rect.width > 0 && rect.height > 0) return el;
+    }
+    return null;
+  }
+
+  function isElementFixedOrSticky(el) {
+    if (typeof window.getComputedStyle !== "function") return false;
+    let cur = el;
+    while (cur && cur !== document.body && cur.nodeType === 1) {
+      const pos = window.getComputedStyle(cur).position;
+      if (pos === "fixed" || pos === "sticky") return pos;
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  function getTourInsets(catcher) {
+    const fallback = { top: 0, right: 0, bottom: 0, left: 0 };
+    if (!catcher || typeof window.getComputedStyle !== "function") return fallback;
+    const cs = window.getComputedStyle(catcher);
+    return {
+      top: parseFloat(cs.paddingTop) || 0,
+      right: parseFloat(cs.paddingRight) || 0,
+      bottom: parseFloat(cs.paddingBottom) || 0,
+      left: parseFloat(cs.paddingLeft) || 0
+    };
+  }
+
+  function positionTourStep(allowScroll = true) {
+    if (!tourState.active) return;
+    const layer = document.getElementById("onboardingTourLayer");
+    const catcher = document.getElementById("tourBackdropCatcher");
+    const spotlight = document.getElementById("tourSpotlight");
+    const pointer = document.getElementById("tourPointer");
+    const tooltip = document.getElementById("tourTooltip");
+    if (!layer || !spotlight || !tooltip) return;
+
+    const step = TOUR_STEPS[tourState.stepIdx];
+    const target = resolveVisibleTourTarget(step.selectors);
+    if (!target) return;
+
+    const vv = window.visualViewport;
+    const vpW = vv?.width || window.innerWidth || 375;
+    const vpH = vv?.height || window.innerHeight || 667;
+    const vpLeft = vv?.offsetLeft || 0;
+    const vpTop = vv?.offsetTop || 0;
+    const insets = getTourInsets(catcher);
+
+    const headerEl = document.querySelector?.("header");
+    const headerRect = headerEl && typeof headerEl.getBoundingClientRect === "function" ? headerEl.getBoundingClientRect() : null;
+    const headerH = headerRect ? headerRect.height : 0;
+
+    const mobileBar = document.getElementById("mobileQuickBar");
+    const mobileBarCS = mobileBar && typeof window.getComputedStyle === "function" ? window.getComputedStyle(mobileBar) : null;
+    const mobileBarVisible = Boolean(mobileBar && mobileBarCS && mobileBarCS.display !== "none");
+    const targetingMobileBar = Boolean(mobileBar && (target === mobileBar || target.id === "btnMobileQuickLog" || mobileBar.contains?.(target)));
+    const mobileBarH = (mobileBarVisible && !targetingMobileBar && typeof mobileBar.getBoundingClientRect === "function")
+      ? mobileBar.getBoundingClientRect().height
+      : 0;
+
+    let rect = typeof target.getBoundingClientRect === "function"
+      ? target.getBoundingClientRect()
+      : { top: 80, left: 16, right: 340, bottom: 200, width: 324, height: 120 };
+
+    const posMode = isElementFixedOrSticky(target);
+    const minVisibleTop = vpTop + insets.top + headerH + 12;
+    const maxVisibleBottom = vpTop + vpH - insets.bottom - mobileBarH - 12;
+
+    if (allowScroll && !posMode && typeof window.scrollTo === "function") {
+      if (rect.top < minVisibleTop || rect.bottom > maxVisibleBottom) {
+        const scrollDelta = rect.top - minVisibleTop;
+        window.scrollTo({ top: Math.max(0, (window.scrollY || 0) + scrollDelta), behavior: "auto" });
+        if (typeof target.getBoundingClientRect === "function") {
+          rect = target.getBoundingClientRect();
+        }
+      }
+    }
+
+    const pad = step.padding || 8;
+    const sLeft = Math.max(vpLeft + insets.left + 4, rect.left - pad);
+    const sTop = Math.max(vpTop + insets.top + 4, rect.top - pad);
+    const sRight = Math.min(vpLeft + vpW - insets.right - 4, rect.right + pad);
+    const sBottom = Math.min(vpTop + vpH - insets.bottom - 4, rect.bottom + pad);
+    const sWidth = Math.max(24, sRight - sLeft);
+    const sHeight = Math.max(24, sBottom - sTop);
+
+    spotlight.style.left = `${Math.round(sLeft)}px`;
+    spotlight.style.right = "auto";
+    spotlight.style.top = `${Math.round(sTop)}px`;
+    spotlight.style.bottom = "auto";
+    spotlight.style.width = `${Math.round(sWidth)}px`;
+    spotlight.style.height = `${Math.round(sHeight)}px`;
+
+    const ttRect = typeof tooltip.getBoundingClientRect === "function"
+      ? tooltip.getBoundingClientRect()
+      : { width: 320, height: 220 };
+    const maxAllowedW = Math.max(240, vpW - insets.left - insets.right - 24);
+    const ttW = Math.min(ttRect.width || 320, maxAllowedW);
+    const ttH = ttRect.height || 220;
+
+    const gap = 14;
+    const minY = vpTop + insets.top + 8;
+    const maxY = vpTop + vpH - insets.bottom - mobileBarH - 8;
+    const spaceBelow = maxY - (sTop + sHeight + gap);
+    const spaceAbove = (sTop - gap) - minY;
+
+    let placement = "below";
+    if (step.prefer === "above") {
+      placement = (spaceAbove >= ttH || spaceAbove >= spaceBelow) ? "above" : "below";
+    } else if (step.prefer === "below") {
+      placement = (spaceBelow >= ttH || spaceBelow >= spaceAbove) ? "below" : "above";
+    } else {
+      placement = (spaceBelow >= ttH) ? "below" : ((spaceAbove >= ttH || spaceAbove > spaceBelow) ? "above" : "below");
+    }
+
+    let desiredTop = placement === "below"
+      ? (sTop + sHeight + gap)
+      : (sTop - gap - ttH);
+
+    // If neither side fits cleanly on ultra-compact landscape viewports, clamp cleanly within viewport bounds
+    const maxTop = Math.max(minY, maxY - ttH);
+    const clampedTop = Math.max(minY, Math.min(desiredTop, maxTop));
+
+    const targetCenterX = sLeft + sWidth / 2;
+    const minX = vpLeft + insets.left + 12;
+    const maxX = Math.max(minX, vpLeft + vpW - insets.right - 12 - ttW);
+    const clampedLeft = Math.max(minX, Math.min(targetCenterX - ttW / 2, maxX));
+
+    tooltip.style.left = `${Math.round(clampedLeft)}px`;
+    tooltip.style.right = "auto";
+    tooltip.style.top = `${Math.round(clampedTop)}px`;
+    tooltip.style.bottom = "auto";
+
+    if (pointer) {
+      const fitsBelowCleanly = placement === "below" && clampedTop >= (sTop + sHeight + 6);
+      const fitsAboveCleanly = placement === "above" && (clampedTop + ttH) <= (sTop - 6);
+      if (fitsBelowCleanly || fitsAboveCleanly) {
+        const arrowMinX = clampedLeft + 24;
+        const arrowMaxX = Math.max(arrowMinX, clampedLeft + ttW - 24);
+        const arrowX = Math.max(arrowMinX, Math.min(targetCenterX, arrowMaxX));
+        pointer.setAttribute("data-placement", placement);
+        pointer.style.left = `${Math.round(arrowX)}px`;
+        pointer.style.right = "auto";
+        pointer.style.top = placement === "below"
+          ? `${Math.round(clampedTop - 13)}px`
+          : `${Math.round(clampedTop + ttH - 3)}px`;
+        pointer.style.opacity = "1";
+      } else {
+        pointer.style.opacity = "0";
+      }
+    }
+  }
+
+  function scheduleTourReposition() {
+    if (!tourState.active) return;
+    if (tourState.rafId && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(tourState.rafId);
+    }
+    const rafFn = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (fn) => setTimeout(fn, 0);
+    tourState.rafId = rafFn(() => positionTourStep(false));
+  }
+
+  function renderTourStep(allowScroll = true) {
+    if (!tourState.active) return;
+    const lang = appState?.settings?.lang || "ar";
+    const dict = i18n[lang] || i18n.en;
+    const step = TOUR_STEPS[tourState.stepIdx];
+    const total = TOUR_STEPS.length;
+    const isFirst = tourState.stepIdx === 0;
+    const isLast = tourState.stepIdx === total - 1;
+
+    const counterEl = document.getElementById("tourStepCounter");
+    const titleEl = document.getElementById("tourStepTitle");
+    const descEl = document.getElementById("tourStepDesc");
+    const dotsEl = document.getElementById("tourDots");
+    const prevBtn = document.getElementById("btnTourPrev");
+    const nextLabel = document.getElementById("tourNextLabel");
+    const nextIcon = document.getElementById("tourNextIcon");
+
+    if (counterEl) counterEl.textContent = `${tourState.stepIdx + 1} / ${total}`;
+    if (titleEl) titleEl.textContent = dict[step.titleKey] || "";
+    if (descEl) descEl.textContent = dict[step.descKey] || "";
+
+    if (dotsEl) {
+      dotsEl.innerHTML = TOUR_STEPS.map((_, idx) =>
+        `<span class="tour-step-dot${idx === tourState.stepIdx ? " is-active" : ""}"></span>`
+      ).join("");
+    }
+
+    if (prevBtn) prevBtn.classList.toggle("hidden", isFirst);
+    if (nextLabel) nextLabel.textContent = isLast ? (dict.tour_btn_finish || "Get Started") : (dict.tour_btn_next || "Next");
+    if (nextIcon) {
+      nextIcon.className = isLast
+        ? "fa-solid fa-check text-[11px]"
+        : "fa-solid fa-arrow-left ltr:rotate-180 text-[11px]";
+    }
+
+    positionTourStep(allowScroll);
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => positionTourStep(false));
+    }
+  }
+
+  function closeOnboardingTour() {
+    if (!tourState.active) return;
+    tourState.active = false;
+    try {
+      localStorage.setItem(TOUR_STORAGE_KEY, "true");
+    } catch (_) {}
+
+    if (tourState.rafId && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(tourState.rafId);
+      tourState.rafId = 0;
+    }
+
+    window.removeEventListener?.("resize", scheduleTourReposition);
+    window.removeEventListener?.("orientationchange", scheduleTourReposition);
+    window.removeEventListener?.("scroll", scheduleTourReposition, true);
+    window.visualViewport?.removeEventListener?.("resize", scheduleTourReposition);
+    window.visualViewport?.removeEventListener?.("scroll", scheduleTourReposition);
+
+    const layer = document.getElementById("onboardingTourLayer");
+    const tooltip = document.getElementById("tourTooltip");
+    if (tooltip) tooltip.classList.add("hidden");
+    if (layer) {
+      layer.classList.add("hidden");
+      layer.setAttribute("aria-hidden", "true");
+    }
+
+    activeTourCloseCleanup = null;
+    activeTourRefresh = null;
+
+    if (tourState.prevFocus && typeof tourState.prevFocus.focus === "function" && tourState.prevFocus.isConnected) {
+      tourState.prevFocus.focus();
+    }
+    tourState.prevFocus = null;
+  }
+
+  function startOnboardingTour(forceReplay = false) {
+    const layer = document.getElementById("onboardingTourLayer");
+    const tooltip = document.getElementById("tourTooltip");
+    if (!layer || !tooltip) return false;
+
+    const lockScreen = document.getElementById("pinLockScreen");
+    if (lockScreen && !lockScreen.classList.contains("hidden")) return false;
+
+    const otherOpenDialogs = [...(document.querySelectorAll?.('[role="dialog"]:not(.hidden)') || [])]
+      .filter((el) => el.id !== "tourTooltip");
+    if (otherOpenDialogs.length > 0) return false;
+
+    if (!forceReplay) {
+      try {
+        if (localStorage.getItem(TOUR_STORAGE_KEY) === "true") return false;
+      } catch (_) {}
+    }
+
+    activateWorkspace("tab-overview");
+    if (typeof window.scrollTo === "function") {
+      window.scrollTo({ top: 0, behavior: "auto" });
+    }
+
+    tourState.prevFocus = (document.activeElement && document.activeElement !== document.body) ? document.activeElement : null;
+    tourState.stepIdx = 0;
+    tourState.active = true;
+
+    activeTourCloseCleanup = closeOnboardingTour;
+    activeTourRefresh = () => {
+      if (tourState.active) renderTourStep(false);
+    };
+
+    layer.classList.remove("hidden");
+    layer.setAttribute("aria-hidden", "false");
+    tooltip.classList.remove("hidden");
+
+    window.addEventListener?.("resize", scheduleTourReposition);
+    window.addEventListener?.("orientationchange", scheduleTourReposition);
+    window.addEventListener?.("scroll", scheduleTourReposition, { passive: true, capture: true });
+    window.visualViewport?.addEventListener?.("resize", scheduleTourReposition);
+    window.visualViewport?.addEventListener?.("scroll", scheduleTourReposition);
+
+    renderTourStep(true);
+
+    const focusTarget = document.getElementById("btnTourNext") || document.getElementById("btnTourSkip");
+    if (focusTarget && typeof focusTarget.focus === "function") {
+      const rafFn = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (fn) => setTimeout(fn, 0);
+      rafFn(() => focusTarget.focus());
+    }
+    return true;
+  }
+
+  triggerOnboardingTour = () => startOnboardingTour(false);
+
+  document.getElementById("tourBackdropCatcher")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  });
+
+  document.getElementById("btnTourSkip")?.addEventListener("click", () => {
+    closeOnboardingTour();
+  });
+
+  document.getElementById("btnTourClose")?.addEventListener("click", () => {
+    closeOnboardingTour();
+  });
+
+  document.getElementById("btnTourPrev")?.addEventListener("click", () => {
+    if (!tourState.active || tourState.stepIdx <= 0) return;
+    tourState.stepIdx -= 1;
+    renderTourStep(true);
+  });
+
+  document.getElementById("btnTourNext")?.addEventListener("click", () => {
+    if (!tourState.active) return;
+    if (tourState.stepIdx >= TOUR_STEPS.length - 1) {
+      closeOnboardingTour();
+      return;
+    }
+    tourState.stepIdx += 1;
+    renderTourStep(true);
+  });
+
+  document.getElementById("btnReplayTour")?.addEventListener("click", () => {
+    startOnboardingTour(true);
+  });
+
+  setTimeout(() => {
+    startOnboardingTour(false);
+  }, 240);
 });
 
 // Register PWA Service Worker for 100% Offline Resilience

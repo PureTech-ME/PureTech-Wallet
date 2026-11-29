@@ -69,6 +69,7 @@
 
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --shadow-overlay: 0 24px 48px -12px rgba(2, 10, 12, 0.72);
+  --tour-scrim: rgba(2, 10, 12, 0.78);
 }
 
 html.light-theme {
@@ -132,6 +133,7 @@ html.light-theme {
   --chart-tick: #3F5356;
 
   --shadow-overlay: 0 24px 48px -12px rgba(15, 36, 38, 0.16);
+  --tour-scrim: rgba(15, 36, 38, 0.62);
 }
 
 /* ==========================================================================
@@ -483,6 +485,115 @@ html.light-theme .atlas-hero {
 }
 
 /* ==========================================================================
+   First-Time PWA Onboarding Tour (Spotlight, Dynamic Pointer & Safe Bounds)
+   ========================================================================== */
+#mobileQuickBar {
+  padding-bottom: max(0.625rem, env(safe-area-inset-bottom, 0px));
+}
+
+#onboardingTourLayer {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+}
+
+#tourBackdropCatcher {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  padding:
+    env(safe-area-inset-top, 0px)
+    env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px)
+    env(safe-area-inset-left, 0px);
+  background: transparent;
+  touch-action: none;
+}
+
+#tourSpotlight {
+  position: fixed;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: 16px;
+  border: 2px solid var(--color-primary);
+  box-shadow:
+    0 0 0 9999px var(--tour-scrim),
+    0 0 0 5px rgb(var(--rgb-brand-400) / 0.18),
+    0 12px 32px rgb(var(--rgb-brand-400) / 0.25);
+  transition:
+    top 260ms var(--ease-out-expo),
+    left 260ms var(--ease-out-expo),
+    width 260ms var(--ease-out-expo),
+    height 260ms var(--ease-out-expo),
+    opacity 180ms ease-out;
+}
+
+#tourTooltip {
+  position: fixed;
+  z-index: 2;
+  width: min(352px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  background-color: var(--color-card);
+  color: var(--color-foreground);
+  border: 1.5px solid var(--color-primary);
+  border-radius: 20px;
+  box-shadow: var(--shadow-overlay), 0 0 24px rgb(var(--rgb-brand-400) / 0.16);
+  transition:
+    top 240ms var(--ease-out-expo),
+    left 240ms var(--ease-out-expo),
+    opacity 180ms ease-out;
+}
+
+.tour-tooltip-inner {
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 36px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@keyframes tourArrowBobUp {
+  0%, 100% { transform: translate(-50%, 0); }
+  50% { transform: translate(-50%, -4px); }
+}
+
+@keyframes tourArrowBobDown {
+  0%, 100% { transform: translate(-50%, 0) rotate(180deg); }
+  50% { transform: translate(-50%, 4px) rotate(180deg); }
+}
+
+#tourPointer {
+  position: fixed;
+  z-index: 3;
+  pointer-events: none;
+  color: var(--color-primary);
+  filter: drop-shadow(0 2px 6px rgba(2, 10, 12, 0.45));
+  transition:
+    top 240ms var(--ease-out-expo),
+    left 240ms var(--ease-out-expo),
+    opacity 160ms ease-out;
+}
+
+#tourPointer[data-placement="below"] {
+  animation: tourArrowBobUp 1.6s ease-in-out infinite;
+}
+
+#tourPointer[data-placement="above"] {
+  animation: tourArrowBobDown 1.6s ease-in-out infinite;
+}
+
+.tour-step-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background-color: var(--color-border-strong);
+  transition: width 180ms var(--ease-out-expo), background-color 180ms ease-out;
+}
+
+.tour-step-dot.is-active {
+  width: 20px;
+  background-color: var(--color-primary);
+}
+
+/* ==========================================================================
    Print / Formal PDF Statement Styling
    ========================================================================== */
 #printStatementMasthead {
@@ -513,6 +624,7 @@ html.light-theme .atlas-hero {
   #mobileQuickBar,
   #demoModeBanner,
   #onboardingLaunchpad,
+  #onboardingTourLayer,
   #pinLockScreen,
   #toastContainer,
   .no-print,

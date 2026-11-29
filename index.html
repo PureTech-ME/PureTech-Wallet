@@ -141,63 +141,65 @@
 
         <!-- Compact Header Controls -->
         <div class="flex items-center gap-2 flex-wrap">
-          <div class="flex items-center gap-1 bg-surface px-2.5 py-1.5 rounded-xl border border-hairline">
-            <label for="currencySelect" class="sr-only" data-i18n="label_currency">العملة</label>
-            <select
-              id="currencySelect"
-              name="base_currency"
-              translate="no"
-              class="text-xs font-bold cursor-pointer py-0.5 px-1 rounded-md"
+          <div id="headerControlsGroup" class="flex items-center gap-2 flex-wrap">
+            <div class="flex items-center gap-1 bg-surface px-2.5 py-1.5 rounded-xl border border-hairline">
+              <label for="currencySelect" class="sr-only" data-i18n="label_currency">العملة</label>
+              <select
+                id="currencySelect"
+                name="base_currency"
+                translate="no"
+                class="text-xs font-bold cursor-pointer py-0.5 px-1 rounded-md"
+              >
+                <option value="EGP">EGP (ج.م)</option>
+                <option value="SAR">SAR (ر.س)</option>
+                <option value="AED">AED (د.إ)</option>
+                <option value="KWD">KWD (د.ك)</option>
+                <option value="QAR">QAR (ر.ق)</option>
+                <option value="OMR">OMR (ر.ع)</option>
+                <option value="TND">TND (د.ت)</option>
+                <option value="MAD">MAD (د.م)</option>
+                <option value="TRY">TRY (₺)</option>
+                <option value="GEL">GEL (₾)</option>
+                <option value="USD">USD ($)</option>
+                <option value="EUR">EUR (€)</option>
+              </select>
+            </div>
+
+            <button
+              type="button"
+              id="btnToggleTheme"
+              data-i18n-title="btn_theme_toggle"
+              aria-label="Toggle theme"
+              class="w-9 h-9 flex items-center justify-center bg-surface hover:bg-well border border-hairline rounded-xl transition-colors"
             >
-              <option value="EGP">EGP (ج.م)</option>
-              <option value="SAR">SAR (ر.س)</option>
-              <option value="AED">AED (د.إ)</option>
-              <option value="KWD">KWD (د.ك)</option>
-              <option value="QAR">QAR (ر.ق)</option>
-              <option value="OMR">OMR (ر.ع)</option>
-              <option value="TND">TND (د.ت)</option>
-              <option value="MAD">MAD (د.م)</option>
-              <option value="TRY">TRY (₺)</option>
-              <option value="GEL">GEL (₾)</option>
-              <option value="USD">USD ($)</option>
-              <option value="EUR">EUR (€)</option>
-            </select>
-          </div>
+              <i id="iconThemeToggle" class="fa-solid fa-sun text-sm text-copper" aria-hidden="true"></i>
+            </button>
 
-          <button
-            type="button"
-            id="btnToggleTheme"
-            data-i18n-title="btn_theme_toggle"
-            aria-label="Toggle theme"
-            class="w-9 h-9 flex items-center justify-center bg-surface hover:bg-well border border-hairline rounded-xl transition-colors"
-          >
-            <i id="iconThemeToggle" class="fa-solid fa-sun text-sm text-copper" aria-hidden="true"></i>
-          </button>
+            <button
+              type="button"
+              id="btnTogglePrivacy"
+              data-i18n-title="btn_privacy_hide"
+              aria-label="Toggle privacy mode"
+              class="w-9 h-9 flex items-center justify-center bg-surface hover:bg-well border border-hairline rounded-xl transition-colors"
+            >
+              <i id="iconPrivacyToggle" class="fa-solid fa-eye text-sm text-subink" aria-hidden="true"></i>
+            </button>
 
-          <button
-            type="button"
-            id="btnTogglePrivacy"
-            data-i18n-title="btn_privacy_hide"
-            aria-label="Toggle privacy mode"
-            class="w-9 h-9 flex items-center justify-center bg-surface hover:bg-well border border-hairline rounded-xl transition-colors"
-          >
-            <i id="iconPrivacyToggle" class="fa-solid fa-eye text-sm text-subink" aria-hidden="true"></i>
-          </button>
+            <button
+              type="button"
+              id="btnQuickLock"
+              data-i18n-title="btn_lock_now"
+              aria-label="Lock wallet"
+              class="hidden w-9 h-9 flex items-center justify-center bg-surface hover:bg-well border border-hairline rounded-xl transition-colors text-negative"
+            >
+              <i class="fa-solid fa-lock text-sm" aria-hidden="true"></i>
+            </button>
 
-          <button
-            type="button"
-            id="btnQuickLock"
-            data-i18n-title="btn_lock_now"
-            aria-label="Lock wallet"
-            class="hidden w-9 h-9 flex items-center justify-center bg-surface hover:bg-well border border-hairline rounded-xl transition-colors text-negative"
-          >
-            <i class="fa-solid fa-lock text-sm" aria-hidden="true"></i>
-          </button>
-
-          <div translate="no" class="flex items-center bg-surface rounded-xl p-0.5 border border-hairline" role="group" data-i18n-aria="aria_switch_lang" aria-label="Switch language">
-            <button type="button" data-lang="ar" class="lang-btn px-2 py-1 text-xs font-bold rounded-lg transition-colors">AR</button>
-            <button type="button" data-lang="en" class="lang-btn px-2 py-1 text-xs font-bold rounded-lg transition-colors">EN</button>
-            <button type="button" data-lang="es" class="lang-btn px-2 py-1 text-xs font-bold rounded-lg transition-colors">ES</button>
+            <div translate="no" class="flex items-center bg-surface rounded-xl p-0.5 border border-hairline" role="group" data-i18n-aria="aria_switch_lang" aria-label="Switch language">
+              <button type="button" data-lang="ar" class="lang-btn px-2 py-1 text-xs font-bold rounded-lg transition-colors">AR</button>
+              <button type="button" data-lang="en" class="lang-btn px-2 py-1 text-xs font-bold rounded-lg transition-colors">EN</button>
+              <button type="button" data-lang="es" class="lang-btn px-2 py-1 text-xs font-bold rounded-lg transition-colors">ES</button>
+            </div>
           </div>
 
           <button
@@ -214,6 +216,7 @@
 
       <!-- Clean Segmented Workspace Navigation -->
       <nav
+        id="workspaceNavTabs"
         class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5"
         role="tablist"
         data-i18n-aria="nav_aria_label"
@@ -416,7 +419,7 @@
 
       <!-- Unified Calm Sovereign Wealth Hero Banner (Replaces 4 fragmented stacked cards) -->
       <div class="atlas-hero p-6 sm:p-8 space-y-6">
-        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <div id="heroTourAnchor" class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div class="min-w-0 space-y-2">
             <div class="flex items-center gap-2 flex-wrap">
               <h1 class="text-xs font-semibold text-subink" data-i18n="kpi_net_worth">صافي الثروة الكلية</h1>
@@ -1526,6 +1529,27 @@
         </div>
       </div>
 
+      <!-- Interactive Guided Tour Replay Card -->
+      <div class="atlas-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex items-start gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-well border border-hairline flex items-center justify-center text-brand-400 shrink-0" aria-hidden="true">
+            <i class="fa-solid fa-compass text-lg"></i>
+          </div>
+          <div class="min-w-0">
+            <h2 class="font-display text-base font-bold text-ink" data-i18n="settings_tour_title">الجولة التعريفية بالبرنامج</h2>
+            <p class="text-xs text-subink mt-1 leading-relaxed" data-i18n="settings_tour_desc">أعد تشغيل الدليل التفاعلي في أي وقت لاستعراض أهم أزرار وأقسام المحفظة خطوة بخطوة.</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          id="btnReplayTour"
+          class="px-4 py-2.5 rounded-xl atlas-btn-primary text-xs font-bold inline-flex items-center justify-center gap-2 shrink-0"
+        >
+          <i class="fa-solid fa-play text-[11px]" aria-hidden="true"></i>
+          <span data-i18n="btn_replay_tour">إعادة عرض الجولة التعريفية</span>
+        </button>
+      </div>
+
       <!-- Technical Privacy Specs (Tucked cleanly inside collapsible accordion so non-technical users feel calm) -->
       <details class="atlas-card p-5 group">
         <summary class="cursor-pointer list-none flex items-center justify-between text-xs font-bold text-ink select-none py-0.5">
@@ -2307,6 +2331,83 @@
         <button type="button" id="btnForgotPin" class="text-xs text-subink hover:text-negative underline" data-i18n="btn_forgot_pin">
           نسيت رمز المرور؟
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 16. Interactive First-Time PWA Onboarding Tour Overlay -->
+  <div id="onboardingTourLayer" class="hidden no-print" aria-hidden="true">
+    <div id="tourBackdropCatcher"></div>
+    <div id="tourSpotlight" aria-hidden="true"></div>
+    <div id="tourPointer" data-placement="below" aria-hidden="true">
+      <svg id="tourPointerSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 16" width="32" height="16">
+        <path d="M2 15 L16 2 L30 15 Z" fill="var(--color-card)" stroke="var(--color-primary)" stroke-width="2.2" stroke-linejoin="round" />
+        <circle cx="16" cy="2.5" r="2.2" fill="var(--color-primary)" />
+      </svg>
+    </div>
+    <div
+      id="tourTooltip"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="tourStepTitle"
+      aria-describedby="tourStepDesc"
+      class="hidden"
+    >
+      <div class="tour-tooltip-inner p-4 sm:p-5 space-y-3.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-well border border-hairline text-[11px] font-bold">
+            <i class="fa-solid fa-compass text-brand-400 text-xs" aria-hidden="true"></i>
+            <span class="text-brand-400" data-i18n="tour_badge_label">جولة سريعة</span>
+            <span class="text-hairline" aria-hidden="true">·</span>
+            <span id="tourStepCounter" class="font-mono num-tabular text-ink">1 / 5</span>
+          </div>
+          <button
+            type="button"
+            id="btnTourClose"
+            data-i18n-aria="aria_tour_close"
+            aria-label="Close guided tour"
+            class="w-8 h-8 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well shrink-0 transition-colors"
+          >
+            <i class="fa-solid fa-xmark text-sm" aria-hidden="true"></i>
+          </button>
+        </div>
+
+        <div class="space-y-1.5 min-w-0">
+          <h3 id="tourStepTitle" class="font-display text-sm sm:text-base font-bold text-ink leading-snug">مركز ثروتك وإجراءاتك الفورية</h3>
+          <p id="tourStepDesc" class="text-xs text-subink leading-relaxed"></p>
+        </div>
+
+        <div id="tourDots" class="flex items-center gap-1.5 pt-0.5" aria-hidden="true"></div>
+
+        <div class="flex items-center justify-between gap-2 pt-2 border-t border-hairline/80 flex-wrap">
+          <button
+            type="button"
+            id="btnTourSkip"
+            class="px-3 py-2 rounded-xl text-xs font-semibold text-subink hover:text-ink hover:bg-well transition-colors min-h-[38px]"
+            data-i18n="tour_btn_skip"
+          >
+            تخطي الشرح
+          </button>
+
+          <div class="flex items-center gap-2 ms-auto">
+            <button
+              type="button"
+              id="btnTourPrev"
+              class="px-3.5 py-2 rounded-xl bg-well hover:border-[var(--color-border-strong)] border border-hairline text-xs font-bold text-ink transition-colors min-h-[38px]"
+              data-i18n="tour_btn_prev"
+            >
+              السابق
+            </button>
+            <button
+              type="button"
+              id="btnTourNext"
+              class="px-4 py-2 rounded-xl atlas-btn-accent text-xs font-bold inline-flex items-center gap-1.5 min-h-[38px]"
+            >
+              <span id="tourNextLabel" data-i18n="tour_btn_next">التالي</span>
+              <i id="tourNextIcon" class="fa-solid fa-arrow-left ltr:rotate-180 text-[11px]" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
