@@ -57,6 +57,185 @@ function generateUniqueId(prefix = "id") {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+// الحسابات الافتراضية لتوزيع السيولة النقدية
+const DEFAULT_WALLET_ACCOUNTS_PRESETS = {
+  "acc-cash": { ar: "النقدية (كاش)", en: "Cash Wallet", es: "Efectivo", type: "cash" },
+  "acc-bank": { ar: "الحساب البنكي", en: "Bank Account", es: "Cuenta Bancaria", type: "bank" },
+  "acc-instapay": { ar: "إنستاباي (InstaPay)", en: "InstaPay / Fast Transfer", es: "Transferencia Rápida", type: "instapay" },
+  "acc-ewallet": { ar: "محفظة إلكترونية", en: "Mobile E-Wallet", es: "Billetera Móvil", type: "ewallet" }
+};
+
+function getLocalizedDefaultAccounts(lang = "ar") {
+  const l = ["ar", "en", "es"].includes(lang) ? lang : "en";
+  return Object.entries(DEFAULT_WALLET_ACCOUNTS_PRESETS).map(([id, meta]) => ({
+    id,
+    name: meta[l] || meta.en,
+    type: meta.type,
+    archived: false
+  }));
+}
+
+const DEFAULT_WALLET_ACCOUNTS = getLocalizedDefaultAccounts("en");
+
+// ============================================================================
+// Encrypted Local Vault Engine (AES-256-GCM at Rest inside IndexedDB/LS)
+// Volatile CryptoKey lives strictly in memory; NEVER written to storage.
+// ============================================================================
+let vaultSessionKey = null;
+let vaultSessionSaltBytes = null;
+let pendingEncryptedVaultEnvelope = null;
+
+function bytesToB64(buf) {
+  const bytes = new Uint8Array(buf);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 8192) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  }
+  return btoa(binary);
+}
+
+function b64ToBytes(b64) {
+  return Uint8Array.from(atob(String(b64 || "")), c => c.charCodeAt(0));
+}
+
+function isEncryptedVaultEnvelope(obj) {
+  return Boolean(obj && typeof obj === "object" && obj.puretech_vault_v1 === true && obj.salt && obj.iv && obj.data);
+}
+
+function hasPendingEncryptedVault() {
+  return Boolean(pendingEncryptedVaultEnvelope && !vaultSessionKey);
+}
+
+function hasUnlockedVaultKey() {
+  return Boolean(vaultSessionKey && vaultSessionSaltBytes);
+}
+
+function lockVaultInMemory() {
+  vaultSessionKey = null;
+  vaultSessionSaltBytes = null;
+  try {
+    const rawLs = localStorage.getItem(STORAGE_KEY);
+    if (rawLs) {
+      const parsed = JSON.parse(rawLs);
+      if (isEncryptedVaultEnvelope(parsed)) {
+        pendingEncryptedVaultEnvelope = parsed;
+      }
+    }
+  } catch (_) {}
+}
+
+function wipeVaultSession() {
+  vaultSessionKey = null;
+  vaultSessionSaltBytes = null;
+  pendingEncryptedVaultEnvelope = null;
+}
+
+async function deriveVaultCryptoKey(passphrase, saltBytes, iterations = 600000) {
+  const enc = new TextEncoder();
+  const keyMat = await crypto.subtle.importKey("raw", enc.encode(String(passphrase || "")), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt: saltBytes, iterations, hash: "SHA-256" },
+    keyMat,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
+async function encryptStateWithVaultSession(stateObj) {
+  if (!vaultSessionKey || !vaultSessionSaltBytes) {
+    throw new Error("Vault session key not initialized");
+  }
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encoded = new TextEncoder().encode(JSON.stringify(stateObj));
+  const cipher = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, vaultSessionKey, encoded);
+  return {
+    puretech_vault_v1: true,
+    v: 1,
+    kdf: { name: "PBKDF2", hash: "SHA-256", iterations: 600000 },
+    salt: bytesToB64(vaultSessionSaltBytes),
+    iv: bytesToB64(iv),
+    data: bytesToB64(cipher)
+  };
+}
+
+async function enableEncryptedVaultWithPassphrase(passphrase, stateObj) {
+  const cleanPwd = String(passphrase || "");
+  if (cleanPwd.length < 6) {
+    throw new Error("Vault passphrase must be at least 6 characters");
+  }
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await deriveVaultCryptoKey(cleanPwd, salt, 600000);
+  vaultSessionSaltBytes = salt;
+  vaultSessionKey = key;
+  pendingEncryptedVaultEnvelope = null;
+  stateObj.settings.vaultEnabled = true;
+  const envelope = await encryptStateWithVaultSession(stateObj);
+  pendingEncryptedVaultEnvelope = null;
+  await writeStateToIndexedDB(envelope);
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+      settings: { lang: stateObj.settings.lang, theme: stateObj.settings.theme, vaultEnabled: true }
+    }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(envelope));
+  } catch (e) {
+    console.warn("Encrypted vault localStorage write warning:", e);
+  }
+  return envelope;
+}
+
+async function unlockEncryptedVaultWithPassphrase(passphrase) {
+  if (!pendingEncryptedVaultEnvelope) {
+    return { ok: false, reason: "no_vault" };
+  }
+  const env = pendingEncryptedVaultEnvelope;
+  const cleanPwd = String(passphrase || "");
+  const iters = Math.min(2000000, Math.max(10000, Number(env?.kdf?.iterations || 600000)));
+  try {
+    const saltBytes = b64ToBytes(env.salt);
+    const ivBytes = b64ToBytes(env.iv);
+    const cipherBytes = b64ToBytes(env.data);
+    const key = await deriveVaultCryptoKey(cleanPwd, saltBytes, iters);
+    const plainBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv: ivBytes }, key, cipherBytes);
+    const rawState = JSON.parse(new TextDecoder().decode(plainBuf));
+    const merged = await ensureHashedPinState(mergeWithDefaultState(rawState));
+    merged.settings.vaultEnabled = true;
+    vaultSessionSaltBytes = saltBytes;
+    vaultSessionKey = key;
+    pendingEncryptedVaultEnvelope = null;
+    return { ok: true, state: merged };
+  } catch (e) {
+    return { ok: false, reason: "wrong_passphrase" };
+  }
+}
+
+async function disableEncryptedVaultWithPassphrase(passphrase, currentStateObj) {
+  const cleanPwd = String(passphrase || "");
+  // Verify user knows the passphrase by testing decryption against current stored/fresh envelope
+  let testEnvelope = pendingEncryptedVaultEnvelope;
+  if (!testEnvelope) {
+    try {
+      const lsRaw = localStorage.getItem(STORAGE_KEY);
+      if (lsRaw) {
+        const parsed = JSON.parse(lsRaw);
+        if (isEncryptedVaultEnvelope(parsed)) testEnvelope = parsed;
+      }
+    } catch (_) {}
+  }
+  if (!testEnvelope && vaultSessionKey && vaultSessionSaltBytes) {
+    testEnvelope = await encryptStateWithVaultSession(currentStateObj);
+  }
+  if (testEnvelope) {
+    const iters = Math.min(2000000, Math.max(10000, Number(testEnvelope?.kdf?.iterations || 600000)));
+    const key = await deriveVaultCryptoKey(cleanPwd, b64ToBytes(testEnvelope.salt), iters);
+    await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64ToBytes(testEnvelope.iv) }, key, b64ToBytes(testEnvelope.data));
+  }
+  wipeVaultSession();
+  currentStateObj.settings.vaultEnabled = false;
+  await persistCleanState(currentStateObj);
+  return true;
+}
+
 // تشفير رمز الـ PIN بخوارزمية SHA-256 (للتوافق الخلفي مع الحسابات القديمة)
 async function hashPinCode(pin) {
   const clean = String(pin || "").trim();
@@ -188,6 +367,7 @@ function getDefaultCleanState() {
       theme: "dark",
       pinEnabled: false,
       pinCode: "",
+      vaultEnabled: false,
       paydayDay: 27,
       lastSalaryAckMonth: "",
       lastSalarySnoozeDate: "",
@@ -200,6 +380,9 @@ function getDefaultCleanState() {
       lastSyncDate: "",
       lastSyncTime: ""
     },
+    accounts: getLocalizedDefaultAccounts(initialLang),
+    accountTransfers: [],
+    quickTemplates: [],
     personalIncomes: [],
     personalObligations: [],
     assets: [],
@@ -301,6 +484,16 @@ function syncDefaultLocalizedStrings(state, targetLang) {
     state.customPersonalCats.income = translateArrayIfDefault(state.customPersonalCats.income, DEFAULT_LOCALIZED_PRESETS.personalIncome);
     state.customPersonalCats.expense = translateArrayIfDefault(state.customPersonalCats.expense, DEFAULT_LOCALIZED_PRESETS.personalExpense);
   }
+  if (Array.isArray(state.accounts)) {
+    state.accounts.forEach((acc) => {
+      const preset = DEFAULT_WALLET_ACCOUNTS_PRESETS[acc.id];
+      if (!preset) return;
+      const presetNames = [preset.ar, preset.en, preset.es];
+      if (presetNames.includes(acc.name)) {
+        acc.name = preset[targetLang] || preset.en;
+      }
+    });
+  }
 }
 
 function getSampleState() {
@@ -316,6 +509,7 @@ function getSampleState() {
       theme: "dark",
       pinEnabled: false,
       pinCode: "",
+      vaultEnabled: false,
       paydayDay: 27,
       lastSalaryAckMonth: "",
       lastSalarySnoozeDate: "",
@@ -328,6 +522,14 @@ function getSampleState() {
       lastSyncDate: "",
       lastSyncTime: ""
     },
+    accounts: getLocalizedDefaultAccounts("ar"),
+    accountTransfers: [
+      { id: "trf-1", fromAccountId: "acc-cash", toAccountId: "acc-bank", amount: 15000, date: "2026-11-02", note: "إيداع نقدي في الحساب البنكي" }
+    ],
+    quickTemplates: [
+      { id: "tpl-1", kind: "expense", title: "فاتورة الإنترنت والاتصالات", amount: 850, category: "bills", currency: "BASE", accountId: "acc-instapay" },
+      { id: "tpl-2", kind: "income", title: "الراتب الشهري الثابت", amount: 45000, category: "salary", currency: "BASE", accountId: "acc-bank" }
+    ],
     personalIncomes: [
       { id: "inc-1", title: "راتب شركة التكنولوجيا الأساسي", category: "salary", amount: 45000, date: "2026-11-01" },
       { id: "inc-2", title: "عائد تأجير استوديو عقاري", category: "returns", amount: 12000, date: "2026-11-03" },
@@ -403,8 +605,8 @@ function getSampleState() {
       amount: 0
     },
     debts: [
-      { id: "dbt-1", direction: "owed_by_me", title: "تمويل سيارة (أقساط بنكية)", party: "بنك مصر", totalAmount: 240000, paidAmount: 96000, totalInstallments: 30, paidInstallments: 12, dueDate: "2028-05-01" },
-      { id: "dbt-2", direction: "owed_to_me", title: "مستحقات تطوير نظام لمؤسسة", party: "شركة النور للتجارة", totalAmount: 18000, paidAmount: 8000, totalInstallments: 2, paidInstallments: 1, dueDate: "2026-12-01" }
+      { id: "dbt-1", direction: "owed_by_me", title: "تمويل سيارة (أقساط بنكية)", party: "بنك مصر", totalAmount: 240000, paidAmount: 96000, totalInstallments: 30, paidInstallments: 12, installmentDay: 5, dueDate: "2028-05-01", doubtful: false },
+      { id: "dbt-2", direction: "owed_to_me", title: "مستحقات تطوير نظام لمؤسسة", party: "شركة النور للتجارة", totalAmount: 18000, paidAmount: 8000, totalInstallments: 2, paidInstallments: 1, dueDate: "2026-12-01", doubtful: false }
     ],
     savingsGoals: [
       { id: "gol-1", title: "صندوق طوارئ 6 أشهر", targetAmount: 150000, savedAmount: 85000, targetDate: "2027-06-01" },
@@ -573,7 +775,10 @@ function sanitizeState(raw) {
       date: cleanDate(item.date),
       currency: cleanIsoCurrency(item.currency) || undefined,
       foreignAmount: cleanNumber(item.foreignAmount) || undefined,
-      exchangeRate: cleanNumber(item.exchangeRate) || undefined
+      exchangeRate: cleanNumber(item.exchangeRate) || undefined,
+      accountId: cleanId(item.accountId) || undefined,
+      linkedCertId: cleanId(item.linkedCertId) || undefined,
+      entryKind: item.entryKind === "capital_transfer" ? "capital_transfer" : undefined
     };
   });
 
@@ -591,7 +796,10 @@ function sanitizeState(raw) {
       currency: cleanIsoCurrency(item.currency) || undefined,
       foreignAmount: cleanNumber(item.foreignAmount) || undefined,
       exchangeRate: cleanNumber(item.exchangeRate) || undefined,
-      linkedDebtId: cleanId(item.linkedDebtId) || undefined
+      linkedDebtId: cleanId(item.linkedDebtId) || undefined,
+      linkedCertId: cleanId(item.linkedCertId) || undefined,
+      accountId: cleanId(item.accountId) || undefined,
+      entryKind: item.entryKind === "capital_transfer" ? "capital_transfer" : undefined
     };
   });
 
@@ -635,7 +843,10 @@ function sanitizeState(raw) {
       startDate: cleanDate(item.startDate),
       maturityDate: cleanDate(item.maturityDate || item.startDate),
       payoutFreq: ["monthly", "quarterly", "annual", "maturity"].includes(item.payoutFreq) ? item.payoutFreq : "monthly",
-      status: item.status === "redeemed" ? "redeemed" : "active"
+      status: item.status === "redeemed" ? "redeemed" : "active",
+      accountId: cleanId(item.accountId) || undefined,
+      collectedYieldTotal: cleanNumber(item.collectedYieldTotal, 0, 0),
+      lastYieldCollectedDate: cleanOptionalDate(item.lastYieldCollectedDate)
     };
   });
 
@@ -666,7 +877,8 @@ function sanitizeState(raw) {
       date: cleanDate(item.date),
       currency: cleanIsoCurrency(item.currency) || undefined,
       foreignAmount: cleanNumber(item.foreignAmount) || undefined,
-      exchangeRate: cleanNumber(item.exchangeRate) || undefined
+      exchangeRate: cleanNumber(item.exchangeRate) || undefined,
+      accountId: cleanId(item.accountId) || undefined
     };
   });
 
@@ -685,7 +897,8 @@ function sanitizeState(raw) {
       date: cleanDate(item.date),
       currency: cleanIsoCurrency(item.currency) || undefined,
       foreignAmount: cleanNumber(item.foreignAmount) || undefined,
-      exchangeRate: cleanNumber(item.exchangeRate) || undefined
+      exchangeRate: cleanNumber(item.exchangeRate) || undefined,
+      accountId: cleanId(item.accountId) || undefined
     };
   });
 
@@ -694,16 +907,23 @@ function sanitizeState(raw) {
     const title = cleanString(item.title);
     const totalAmount = cleanNumber(item.totalAmount, 0, 0);
     if (!title || totalAmount <= 0) return null;
+    const rawInstDay = parseInt(item.installmentDay, 10);
+    const installmentDay = (!isNaN(rawInstDay) && rawInstDay >= 1 && rawInstDay <= 31) ? rawInstDay : undefined;
+    const lastInstallmentMonth = /^\d{4}-\d{2}$/.test(String(item.lastInstallmentMonth || "")) ? String(item.lastInstallmentMonth) : "";
+    const direction = item.direction === "owed_to_me" ? "owed_to_me" : "owed_by_me";
     return {
       id: cleanId(item.id, `dbt-${Date.now()}-${idx}`),
-      direction: item.direction === "owed_to_me" ? "owed_to_me" : "owed_by_me",
+      direction,
       title,
       party: cleanString(item.party, ""),
       totalAmount,
       paidAmount: Math.min(totalAmount, cleanNumber(item.paidAmount, 0, 0)),
       totalInstallments: Math.max(1, Math.round(cleanNumber(item.totalInstallments, 1, 1))),
       paidInstallments: Math.max(0, Math.round(cleanNumber(item.paidInstallments, 0, 0))),
-      dueDate: cleanOptionalDate(item.dueDate)
+      installmentDay,
+      lastInstallmentMonth,
+      dueDate: cleanOptionalDate(item.dueDate),
+      doubtful: direction === "owed_to_me" ? Boolean(item.doubtful) : false
     };
   });
 
@@ -738,7 +958,8 @@ function sanitizeState(raw) {
         exchangeRate: cleanNumber(p.exchangeRate, 1, 0.0001) || 1,
         agreedEquivalent: cleanNumber(p.agreedEquivalent, amt, 0),
         date: cleanDate(p.date),
-        note: cleanString(p.note, "")
+        note: cleanString(p.note, ""),
+        accountId: cleanId(p.accountId) || undefined
       };
     });
     return {
@@ -749,6 +970,52 @@ function sanitizeState(raw) {
       currency: cleanIsoCurrency(item.currency, def.settings.currency),
       archived: Boolean(item.archived),
       payments: cleanPayments
+    };
+  });
+
+  const cleanAccountsRaw = sanitizeList(raw.accounts, (item, idx) => {
+    if (!item || typeof item !== "object") return null;
+    const name = cleanString(item.name);
+    if (!name) return null;
+    return {
+      id: cleanId(item.id, `acc-${Date.now()}-${idx}`),
+      name,
+      type: ["cash", "bank", "instapay", "ewallet", "other"].includes(item.type) ? item.type : "other",
+      archived: Boolean(item.archived)
+    };
+  });
+  const targetLang = ["ar", "en", "es"].includes(raw.settings?.lang) ? raw.settings.lang : def.settings.lang;
+  const cleanAccounts = cleanAccountsRaw.length > 0 ? cleanAccountsRaw : getLocalizedDefaultAccounts(targetLang);
+
+  const cleanAccountTransfers = sanitizeList(raw.accountTransfers, (item, idx) => {
+    if (!item || typeof item !== "object") return null;
+    const amount = cleanNumber(item.amount, 0, 0);
+    const fromAccountId = cleanId(item.fromAccountId);
+    const toAccountId = cleanId(item.toAccountId);
+    if (amount <= 0 || !fromAccountId || !toAccountId || fromAccountId === toAccountId) return null;
+    return {
+      id: cleanId(item.id, `trf-${Date.now()}-${idx}`),
+      fromAccountId,
+      toAccountId,
+      amount,
+      date: cleanDate(item.date),
+      note: cleanString(item.note, "")
+    };
+  });
+
+  const cleanQuickTemplates = sanitizeList(raw.quickTemplates, (item, idx) => {
+    if (!item || typeof item !== "object") return null;
+    const title = cleanString(item.title);
+    const amount = cleanNumber(item.amount, 0, 0);
+    if (!title || amount <= 0) return null;
+    return {
+      id: cleanId(item.id, `tpl-${Date.now()}-${idx}`),
+      kind: item.kind === "income" ? "income" : "expense",
+      title,
+      amount,
+      category: cleanString(item.category, "other"),
+      currency: item.currency === "USD" || item.currency === "EUR" ? item.currency : "BASE",
+      accountId: cleanId(item.accountId) || undefined
     };
   });
 
@@ -769,7 +1036,7 @@ function sanitizeState(raw) {
   return {
     isDemoMode: Boolean(raw.isDemoMode),
     settings: {
-      lang: ["ar", "en", "es"].includes(raw.settings?.lang) ? raw.settings.lang : def.settings.lang,
+      lang: targetLang,
       currency: cleanIsoCurrency(raw.settings?.currency, def.settings.currency),
       includeOnline: raw.settings?.includeOnline !== false,
       autoSyncRates: raw.settings?.autoSyncRates !== false,
@@ -778,6 +1045,7 @@ function sanitizeState(raw) {
       theme: raw.settings?.theme === "light" ? "light" : "dark",
       pinEnabled: Boolean(raw.settings?.pinEnabled),
       pinCode: cleanString(raw.settings?.pinCode),
+      vaultEnabled: Boolean(raw.settings?.vaultEnabled),
       paydayDay: cleanPayday,
       lastSalaryAckMonth: ackMonth,
       lastSalarySnoozeDate: cleanOptionalDate(raw.settings?.lastSalarySnoozeDate),
@@ -790,6 +1058,9 @@ function sanitizeState(raw) {
       lastSyncDate: cleanString(raw.rates?.lastSyncDate),
       lastSyncTime: cleanString(raw.rates?.lastSyncTime)
     },
+    accounts: cleanAccounts,
+    accountTransfers: cleanAccountTransfers.length > 0 || Array.isArray(raw.accountTransfers) ? cleanAccountTransfers : def.accountTransfers,
+    quickTemplates: cleanQuickTemplates.length > 0 || Array.isArray(raw.quickTemplates) ? cleanQuickTemplates : def.quickTemplates,
     personalIncomes: cleanIncomes.length > 0 || Array.isArray(raw.personalIncomes) ? cleanIncomes : def.personalIncomes,
     personalObligations: cleanObligations.length > 0 || Array.isArray(raw.personalObligations) ? cleanObligations : def.personalObligations,
     assets: cleanAssets.length > 0 || Array.isArray(raw.assets) ? cleanAssets : def.assets,
@@ -873,8 +1144,24 @@ async function writeStateToIndexedDB(statePayload) {
   }
 }
 
+function getSafeUiBootMeta() {
+  const def = getDefaultCleanState();
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const s = parsed?.settings || parsed;
+      if (s?.lang && ["ar", "en", "es"].includes(s.lang)) def.settings.lang = s.lang;
+      if (s?.theme === "light" || s?.theme === "dark") def.settings.theme = s.theme;
+    }
+  } catch (_) {}
+  def.settings.vaultEnabled = true;
+  return def;
+}
+
 // تنظيف وتثبيت الحالة الفارغة عند الترحيل
 async function persistCleanState(freshState) {
+  if (hasPendingEncryptedVault()) return false;
   await writeStateToIndexedDB(freshState);
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(freshState));
@@ -885,6 +1172,7 @@ async function persistCleanState(freshState) {
   } catch (e) {
     console.warn("Clean state localStorage error:", e);
   }
+  return true;
 }
 
 async function loadStoredState() {
@@ -899,6 +1187,12 @@ async function loadStoredState() {
         req.onerror = () => res(null);
       });
       if (result) {
+        if (isEncryptedVaultEnvelope(result)) {
+          pendingEncryptedVaultEnvelope = result;
+          vaultSessionKey = null;
+          vaultSessionSaltBytes = null;
+          return getSafeUiBootMeta();
+        }
         if (isLegacySampleState(result)) {
           const fresh = getDefaultCleanState();
           await persistCleanState(fresh);
@@ -915,6 +1209,12 @@ async function loadStoredState() {
     const local = localStorage.getItem(STORAGE_KEY);
     if (local) {
       const parsed = JSON.parse(local);
+      if (isEncryptedVaultEnvelope(parsed)) {
+        pendingEncryptedVaultEnvelope = parsed;
+        vaultSessionKey = null;
+        vaultSessionSaltBytes = null;
+        return getSafeUiBootMeta();
+      }
       if (isLegacySampleState(parsed)) {
         const fresh = getDefaultCleanState();
         await persistCleanState(fresh);
@@ -934,26 +1234,54 @@ async function ensureHashedPinState(state) {
     const rawPin = String(state.settings.pinCode).trim();
     if (/^\d{4,6}$/.test(rawPin)) {
       state.settings.pinCode = await createSaltedPinHash(rawPin);
-      await persistCleanState(state);
+      if (!state.settings.vaultEnabled) {
+        await persistCleanState(state);
+      }
     }
   }
   return state;
 }
 
-async function persistState() {
-  // 1. IndexedDB هو المخزن الأساسي (مع انتظار اكتمال المعاملة فعلياً على القرص)
-  await writeStateToIndexedDB(appState);
+async function persistState(stateOverride = null) {
+  const targetState = stateOverride || (typeof appState !== "undefined" ? appState : null);
+  if (!targetState) return false;
 
-  // 2. LocalStorage يُستخدم بحذر: حفظ الإعدادات الخفيفة دائماً، وحفظ البيانات الكاملة إن أمكن
-  try {
-    if (appState && appState.settings) {
+  // Guard: never overwrite an encrypted vault while it is still locked on cold start
+  if (hasPendingEncryptedVault()) {
+    return false;
+  }
+
+  if (targetState?.settings?.vaultEnabled && vaultSessionKey && vaultSessionSaltBytes) {
+    try {
+      const envelope = await encryptStateWithVaultSession(targetState);
+      await writeStateToIndexedDB(envelope);
       localStorage.setItem(SETTINGS_KEY, JSON.stringify({
-        settings: appState.settings,
-        rates: appState.rates
+        settings: {
+          lang: targetState.settings.lang,
+          theme: targetState.settings.theme,
+          vaultEnabled: true
+        }
+      }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(envelope));
+      return true;
+    } catch (e) {
+      console.warn("Encrypted vault persist error:", e);
+      return false;
+    }
+  }
+
+  // Standard plaintext persistence (when Encrypted Vault at Rest is disabled)
+  await writeStateToIndexedDB(targetState);
+  try {
+    if (targetState.settings) {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+        settings: targetState.settings,
+        rates: targetState.rates
       }));
     }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(targetState));
   } catch (e) {
     console.warn("localStorage quota warning (IndexedDB remains safe):", e);
   }
+  return true;
 }

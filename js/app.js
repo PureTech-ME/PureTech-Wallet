@@ -8,22 +8,25 @@ let pillarsChart = null;
 let trendsChart = null;
 let isPrintMode = false;
 
-// حساب سعر جرام الذهب حسب العيار بدقة عالية للعملات ذات القيمة العالية (أقل من 1000) وتقريب صحيح للعملات الأخرى
-// ترتيب المعاملات تلقائياً حسب التاريخ من الأحدث للأقدم
-function sortByDateDesc(list) {
-  if (!Array.isArray(list)) return [];
-  return [...list].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+// Core math helpers (`sortByDateDesc`, `getCalculatedGoldRate`, `calculateFinancials`) live in js/modules/finance-math.js
+function populateAccountSelect(selectIdOrEl, selectedId = "") {
+  const el = typeof selectIdOrEl === "string" ? document.getElementById(selectIdOrEl) : selectIdOrEl;
+  if (!el) return;
+  const accounts = (appState?.accounts || []).filter(a => !a.archived);
+  const allAccounts = accounts.length > 0 ? accounts : (appState?.accounts || []);
+  el.innerHTML = allAccounts.map(a => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)}</option>`).join("");
+  const exists = allAccounts.some(a => a.id === selectedId);
+  if (selectedId && exists) {
+    el.value = selectedId;
+  } else if (allAccounts[0]) {
+    el.value = allAccounts[0].id;
+  }
 }
 
-function getCalculatedGoldRate(karat = "24k") {
-  const base24k = Number(appState?.rates?.gold || 0);
-  const factor = karat === "21k" ? (21 / 24) : (karat === "18k" ? (18 / 24) : 1);
-  const rawPrice = base24k * factor;
-  const curr = appState?.settings?.currency || "USD";
-  const dec = typeof getCurrencyDecimals === "function" ? getCurrencyDecimals(curr) : 2;
-  return (curr === "USD" || curr === "EUR" || dec >= 3 || base24k < 1000)
-    ? Number(rawPrice.toFixed(dec))
-    : Math.round(rawPrice);
+function getAccountNameById(accId) {
+  if (!accId) return "";
+  const found = (appState?.accounts || []).find(a => a.id === accId);
+  return found ? found.name : "";
 }
 
 // Helper for trilingual runtime texts (Arabic, English, Spanish)
@@ -104,7 +107,7 @@ function closeAccessibleModal(modal) {
 
 function dismissDialogById(modal) {
   if (!modal) return;
-  if (modal.id === "pinLockScreen") return;
+  if (modal.id === "pinLockScreen" || modal.id === "vaultUnlockModal") return;
   if (modal.id === "confirmModal" && typeof activeConfirmCleanup === "function") {
     activeConfirmCleanup(false);
     return;
@@ -288,297 +291,7 @@ function renderPagination(containerId, target, currentPage, totalItems, pageSize
   `;
 }
 
-// Calculations & Data Aggregation (Minor-unit precise + Bank Certificates + Net Equity Balance)
-function calculateFinancials() {
-  const baseCurr = appState?.settings?.currency || "EGP";
-  const sumBase = (vals) => (typeof sumCurrencyValues === "function"
-    ? sumCurrencyValues(vals, baseCurr)
-    : vals.reduce((a, b) => a + Number(b || 0), 0));
-  const rBase = (v) => (typeof roundCurrency === "function" ? roundCurrency(v, baseCurr) : Number(v || 0));
-
-  // All-time cumulative personal totals (preserves total wallet liquidity and portfolio net worth)
-  const allTimePersonalIncome = sumBase(appState.personalIncomes.map(item => Number(item.amount || 0)));
-  const allTimePersonalObligations = sumBase(appState.personalObligations.map(item => Number(item.amount || 0)));
-  const allTimePersonalNet = rBase(allTimePersonalIncome - allTimePersonalObligations);
-
-  // Selected period totals (for the Live Personal Monthly Cashflow Equation)
-  const selectedPeriod = paginationState.selectedPeriod;
-  const isPeriodFiltered = selectedPeriod && selectedPeriod !== "all";
-
-  const periodIncomes = sortByDateDesc(isPeriodFiltered
-    ? appState.personalIncomes.filter(inc => (inc.date || "").startsWith(selectedPeriod))
-    : appState.personalIncomes);
-  const periodObligations = sortByDateDesc(isPeriodFiltered
-    ? appState.personalObligations.filter(exp => (exp.date || "").startsWith(selectedPeriod))
-    : appState.personalObligations);
-
-  const personalIncome = sumBase(periodIncomes.map(item => Number(item.amount || 0)));
-  const personalObligations = sumBase(periodObligations.map(item => Number(item.amount || 0)));
-  const personalNet = rBase(personalIncome - personalObligations);
-
-  let allTimeCreatorRev = 0;
-  let allTimeCreatorExp = 0;
-  let creatorPendingRev = 0;
-  const allCRevVals = [];
-  const allCExpVals = [];
-  const cPendVals = [];
-  appState.creatorTransactions.forEach((tx) => {
-    if (tx.flow === "revenue") {
-      if (tx.status === "pending") cPendVals.push(Number(tx.amount || 0));
-      else allCRevVals.push(Number(tx.amount || 0));
-    } else {
-      if (tx.status !== "pending") allCExpVals.push(Number(tx.amount || 0));
-    }
-  });
-  allTimeCreatorRev = sumBase(allCRevVals);
-  allTimeCreatorExp = sumBase(allCExpVals);
-  creatorPendingRev = sumBase(cPendVals);
-  const allTimeCreatorNet = rBase(allTimeCreatorRev - allTimeCreatorExp);
-
-  const periodCreatorTx = isPeriodFiltered
-    ? appState.creatorTransactions.filter(tx => (tx.date || "").startsWith(selectedPeriod))
-    : appState.creatorTransactions;
-  const cRevVals = [];
-  const cExpVals = [];
-  periodCreatorTx.forEach((tx) => {
-    if (tx.status === "pending") return;
-    if (tx.flow === "revenue") cRevVals.push(Number(tx.amount || 0));
-    else cExpVals.push(Number(tx.amount || 0));
-  });
-  const creatorRev = sumBase(cRevVals);
-  const creatorExp = sumBase(cExpVals);
-  const creatorNet = rBase(creatorRev - creatorExp);
-
-  const allFRevVals = [];
-  const allFExpVals = [];
-  const fPendVals = [];
-  appState.freelanceTransactions.forEach((tx) => {
-    if (tx.flow === "income") {
-      if (tx.status === "pending") fPendVals.push(Number(tx.amount || 0));
-      else allFRevVals.push(Number(tx.amount || 0));
-    } else {
-      if (tx.status !== "pending") allFExpVals.push(Number(tx.amount || 0));
-    }
-  });
-  (appState.freelanceProjects || []).forEach((prj) => {
-    (prj.payments || []).forEach((pmt) => {
-      allFRevVals.push(Number(pmt.amount || 0));
-    });
-  });
-  const allTimeFreelanceRev = sumBase(allFRevVals);
-  const allTimeFreelanceExp = sumBase(allFExpVals);
-  const freelancePendingRev = sumBase(fPendVals);
-  const allTimeFreelanceNet = rBase(allTimeFreelanceRev - allTimeFreelanceExp);
-
-  const periodFreelanceTx = isPeriodFiltered
-    ? appState.freelanceTransactions.filter(tx => (tx.date || "").startsWith(selectedPeriod))
-    : appState.freelanceTransactions;
-  const fRevVals = [];
-  const fExpVals = [];
-  periodFreelanceTx.forEach((tx) => {
-    if (tx.status === "pending") return;
-    if (tx.flow === "income") fRevVals.push(Number(tx.amount || 0));
-    else fExpVals.push(Number(tx.amount || 0));
-  });
-  (appState.freelanceProjects || []).forEach((prj) => {
-    (prj.payments || []).forEach((pmt) => {
-      if (!isPeriodFiltered || (pmt.date || "").startsWith(selectedPeriod)) {
-        fRevVals.push(Number(pmt.amount || 0));
-      }
-    });
-  });
-  const freelanceRev = sumBase(fRevVals);
-  const freelanceExp = sumBase(fExpVals);
-  const freelanceNet = rBase(freelanceRev - freelanceExp);
-
-  const allTimeOnlineNet = rBase(allTimeCreatorNet + allTimeFreelanceNet);
-  const onlineNet = rBase(creatorNet + freelanceNet);
-
-  const liquidCash = appState.settings.includeOnline
-    ? rBase(allTimePersonalNet + allTimeOnlineNet)
-    : allTimePersonalNet;
-  const periodLiquidCash = appState.settings.includeOnline
-    ? rBase(personalNet + onlineNet)
-    : personalNet;
-
-  let totalAssetsValue = 0;
-  let totalAssetsCost = 0;
-  const assetValues = {
-    usd: 0,
-    eur: 0,
-    gold: 0,
-    stocks: 0,
-    realestate: 0,
-    certificates: 0,
-    other: 0
-  };
-
-  appState.assets.forEach((asset) => {
-    let currentUnitPrice = Number(asset.unitPrice || 0);
-    if (asset.category === "usd") currentUnitPrice = Number(appState.rates.usd);
-    if (asset.category === "eur") currentUnitPrice = Number(appState.rates.eur);
-    if (asset.category === "gold") {
-      currentUnitPrice = getCalculatedGoldRate(asset.karat || "24k");
-    }
-
-    const qty = Number(asset.quantity || 0);
-    const val = rBase(qty * currentUnitPrice);
-    const purchasePrice = (asset.purchasePrice !== undefined && asset.purchasePrice !== null && asset.purchasePrice !== '')
-      ? Number(asset.purchasePrice)
-      : ((asset.unitPrice !== undefined && asset.unitPrice !== null && asset.unitPrice !== '') ? Number(asset.unitPrice) : currentUnitPrice);
-    totalAssetsCost = rBase(totalAssetsCost + (qty * purchasePrice));
-
-    totalAssetsValue = rBase(totalAssetsValue + val);
-    if (assetValues[asset.category] !== undefined) {
-      assetValues[asset.category] = rBase(assetValues[asset.category] + val);
-    } else {
-      assetValues.other = rBase(assetValues.other + val);
-    }
-  });
-
-  // Active Bank & Investment Certificates (Included in Total Assets Value & Wealth Allocation)
-  let certsPrincipalTotal = 0;
-  let certMonthlyYieldTotal = 0;
-  let certAnnualYieldTotal = 0;
-  const todayStr = typeof getLocalTodayStr === "function" ? getLocalTodayStr() : new Date().toISOString().slice(0, 10);
-  (appState.certificates || []).forEach((cert) => {
-    if (cert.status === "redeemed") return;
-    const certCurr = cert.currency || baseCurr;
-    let fxMultiplier = 1;
-    if (certCurr !== baseCurr) {
-      if (certCurr === "USD") fxMultiplier = Number(appState.rates.usd) || 1;
-      else if (certCurr === "EUR") fxMultiplier = Number(appState.rates.eur) || 1;
-    }
-    const basePrincipal = rBase(Number(cert.principal || 0) * fxMultiplier);
-    certsPrincipalTotal = rBase(certsPrincipalTotal + basePrincipal);
-    assetValues.certificates = rBase(assetValues.certificates + basePrincipal);
-    totalAssetsValue = rBase(totalAssetsValue + basePrincipal);
-    totalAssetsCost = rBase(totalAssetsCost + basePrincipal);
-
-    const metrics = typeof getCertificateMetrics === "function" ? getCertificateMetrics(cert, todayStr) : null;
-    if (metrics) {
-      certMonthlyYieldTotal = rBase(certMonthlyYieldTotal + (metrics.monthlyYield * fxMultiplier));
-      certAnnualYieldTotal = rBase(certAnnualYieldTotal + (metrics.annualYield * fxMultiplier));
-    }
-  });
-
-  // Debts & Installments Net Impact (Assets/Receivables - Liabilities)
-  let totalOwedByMe = 0;
-  let totalOwedToMe = 0;
-  (appState.debts || []).forEach((d) => {
-    const rem = Math.max(0, rBase(Number(d.totalAmount || 0) - Number(d.paidAmount || 0)));
-    if (d.direction === "owed_to_me") totalOwedToMe = rBase(totalOwedToMe + rem);
-    else totalOwedByMe = rBase(totalOwedByMe + rem);
-  });
-
-  const totalNetWorth = rBase(liquidCash + totalAssetsValue + totalOwedToMe - totalOwedByMe);
-
-  // Month-over-Month (MoM) Insights Calculation
-  const nowDate = new Date();
-  const curYM = isPeriodFiltered ? selectedPeriod : getLocalTodayStr(nowDate).slice(0, 7);
-  const [cy, cm] = curYM.split("-").map(Number);
-  const prevDateObj = new Date(cy, (cm || 1) - 2, 1);
-  const prevYM = `${prevDateObj.getFullYear()}-${String(prevDateObj.getMonth() + 1).padStart(2, "0")}`;
-
-  const sumByMonth = (list, ym, pred = () => true) =>
-    list.filter(i => (i.date || "").startsWith(ym) && pred(i)).reduce((s, i) => s + Number(i.amount || 0), 0);
-
-  const curMoInc = sumByMonth(appState.personalIncomes, curYM);
-  const prevMoInc = sumByMonth(appState.personalIncomes, prevYM);
-  const curMoExp = sumByMonth(appState.personalObligations, curYM);
-  const prevMoExp = sumByMonth(appState.personalObligations, prevYM);
-
-  const calcOnlineMo = (ym) => {
-    const cRev = sumByMonth(appState.creatorTransactions, ym, t => t.flow === "revenue" && t.status !== "pending");
-    const cExp = sumByMonth(appState.creatorTransactions, ym, t => t.flow === "expense" && t.status !== "pending");
-    const fRev = sumByMonth(appState.freelanceTransactions, ym, t => t.flow === "income" && t.status !== "pending");
-    const fExp = sumByMonth(appState.freelanceTransactions, ym, t => t.flow === "expense" && t.status !== "pending");
-    let pRev = 0;
-    (appState.freelanceProjects || []).forEach(p => { pRev += sumByMonth(p.payments || [], ym); });
-    return (cRev - cExp) + (fRev + pRev - fExp);
-  };
-  const curMoOnline = calcOnlineMo(curYM);
-  const prevMoOnline = calcOnlineMo(prevYM);
-
-  const pctDelta = (cur, prev) => (prev > 0 ? (((cur - prev) / prev) * 100) : null);
-  const incomeMoM = pctDelta(curMoInc, prevMoInc);
-  const obligationsMoM = pctDelta(curMoExp, prevMoExp);
-  const onlineMoM = pctDelta(curMoOnline, prevMoOnline);
-
-  // Financial Health Intelligence Indicators
-  const savingsRate = personalIncome > 0 ? ((personalNet / personalIncome) * 100) : 0;
-
-  // Monthly Budget Cap always evaluates strictly against the active/target month (never cumulative all-time)
-  const targetBudgetMonth = curYM;
-  const budgetPeriodObligations = curMoExp;
-
-  // Calculate monthly burn rate for emergency runway (selected month or average monthly obligations)
-  const distinctObligationMonths = new Set(
-    appState.personalObligations
-      .map(o => (o.date || "").slice(0, 7))
-      .filter(Boolean)
-  ).size;
-  const avgMonthlyBurn = distinctObligationMonths > 0
-    ? (allTimePersonalObligations / distinctObligationMonths)
-    : personalObligations;
-  const monthlyBurn = personalObligations > 0 ? personalObligations : avgMonthlyBurn;
-
-  let runwayMonths = null;
-  if (monthlyBurn > 0) {
-    const rawRunway = liquidCash / monthlyBurn;
-    runwayMonths = rawRunway < 0 ? -1 : rawRunway;
-  } else if (liquidCash > 0) {
-    runwayMonths = 999;
-  } else if (liquidCash < 0) {
-    runwayMonths = -1;
-  } else {
-    // Zero cash & zero monthly obligations -> neutral "No Data Yet" rather than misleading "Highly Secure"
-    runwayMonths = null;
-  }
-
-  return {
-    personalIncome,
-    personalObligations,
-    personalNet,
-    budgetPeriodObligations,
-    targetBudgetMonth,
-    allTimePersonalIncome,
-    allTimePersonalObligations,
-    allTimePersonalNet,
-    allTimeCreatorRev,
-    allTimeCreatorExp,
-    allTimeCreatorNet,
-    allTimeFreelanceRev,
-    allTimeFreelanceExp,
-    allTimeFreelanceNet,
-    allTimeOnlineNet,
-    creatorRev,
-    creatorExp,
-    creatorNet,
-    freelanceRev,
-    freelanceExp,
-    freelanceNet,
-    onlineNet,
-    liquidCash,
-    periodLiquidCash,
-    totalAssetsValue,
-    totalAssetsCost,
-    assetValues,
-    certsPrincipalTotal,
-    certMonthlyYieldTotal,
-    certAnnualYieldTotal,
-    totalNetWorth,
-    savingsRate,
-    runwayMonths,
-    totalOwedByMe,
-    totalOwedToMe,
-    creatorPendingRev,
-    freelancePendingRev,
-    incomeMoM,
-    obligationsMoM,
-    onlineMoM
-  };
-}
+// calculateFinancials() lives in js/modules/finance-math.js
 
 // Online / Offline Network Status Detector
 function updateOnlineStatusUI() {
@@ -773,6 +486,16 @@ function renderAll() {
     debtBadgeEl.textContent = data.totalOwedByMe > 0 ? `(-${formatMoney(data.totalOwedByMe)} ${tr('ديون', 'Debts', 'Deudas')})` : "";
   }
   document.getElementById("kpiLiquidity").textContent = formatMoney(data.liquidCash);
+  const freeLiqEl = document.getElementById("kpiFreeLiquidity");
+  const earmarkedEl = document.getElementById("kpiEarmarkedGoals");
+  if (freeLiqEl) {
+    freeLiqEl.textContent = formatMoney(data.freeLiquidCash);
+    freeLiqEl.classList.toggle("text-negative", data.freeLiquidCash < 0);
+    freeLiqEl.classList.toggle("text-positive", data.freeLiquidCash >= 0);
+  }
+  if (earmarkedEl) {
+    earmarkedEl.textContent = formatMoney(data.earmarkedGoalsCash || 0);
+  }
   document.getElementById("kpiAssetsValue").textContent = formatMoney(data.totalAssetsValue);
   document.getElementById("kpiOnlineEarnings").textContent = formatMoney(data.allTimeOnlineNet);
   formatMoMBadge("kpiOnlineMoM", data.onlineMoM, false);
@@ -790,11 +513,13 @@ function renderAll() {
     (appState.personalIncomes?.length || 0) +
     (appState.personalObligations?.length || 0) +
     (appState.assets?.length || 0) +
+    (appState.certificates?.length || 0) +
     (appState.creatorTransactions?.length || 0) +
     (appState.freelanceTransactions?.length || 0) +
     (appState.debts?.length || 0) +
     (appState.savingsGoals?.length || 0) +
-    (appState.freelanceProjects?.length || 0);
+    (appState.freelanceProjects?.length || 0) +
+    (appState.accountTransfers?.length || 0);
 
   const onboardingEl = document.getElementById("onboardingLaunchpad");
   if (onboardingEl) {
@@ -962,6 +687,7 @@ function renderAll() {
   } else {
     incList.innerHTML = pagedIncomes.map((inc) => {
       const catLabel = categoriesMap.personal_income[inc.category]?.[lang] || inc.category;
+      const accName = getAccountNameById(inc.accountId);
       return `
         <div class="flex items-center justify-between gap-2 p-3 rounded-xl atlas-well hover:border-[var(--color-border-strong)] transition-colors">
           <div class="flex items-center gap-3 min-w-0">
@@ -972,6 +698,7 @@ function renderAll() {
               <h5 class="text-xs font-bold text-ink truncate">${escapeHtml(inc.title)}</h5>
               <div class="flex flex-wrap items-center gap-2 text-[11px] text-subink mt-0.5">
                 <span class="bg-surface px-1.5 py-0.5 rounded border border-hairline">${escapeHtml(catLabel)}</span>
+                ${accName ? `<span class="bg-surface px-1.5 py-0.5 rounded border border-hairline text-brand-400">${escapeHtml(accName)}</span>` : ''}
                 <span class="font-mono">${inc.date}</span>
               </div>
             </div>
@@ -1028,6 +755,7 @@ function renderAll() {
   } else {
     expList.innerHTML = pagedObligations.map((exp) => {
       const catLabel = categoriesMap.personal_expense[exp.category]?.[lang] || exp.category;
+      const accName = getAccountNameById(exp.accountId);
       return `
         <div class="flex items-center justify-between gap-2 p-3 rounded-xl atlas-well hover:border-[var(--color-border-strong)] transition-colors">
           <div class="flex items-center gap-3 min-w-0">
@@ -1038,6 +766,7 @@ function renderAll() {
               <h5 class="text-xs font-bold text-ink truncate">${escapeHtml(exp.title)}</h5>
               <div class="flex flex-wrap items-center gap-2 text-[11px] text-subink mt-0.5">
                 <span class="bg-surface px-1.5 py-0.5 rounded border border-hairline">${escapeHtml(catLabel)}</span>
+                ${accName ? `<span class="bg-surface px-1.5 py-0.5 rounded border border-hairline text-brand-400">${escapeHtml(accName)}</span>` : ''}
                 <span class="font-mono">${exp.date}</span>
               </div>
             </div>
@@ -1473,9 +1202,18 @@ function renderAll() {
   const owedByMeEl = document.getElementById("totalOwedByMe");
   const owedToMeEl = document.getElementById("totalOwedToMe");
   const netDebtEl = document.getElementById("netDebtImpact");
+  const doubtfulNoteEl = document.getElementById("doubtfulReceivablesNote");
   if (owedByMeEl) owedByMeEl.textContent = formatMoney(data.totalOwedByMe);
   if (owedToMeEl) owedToMeEl.textContent = formatMoney(data.totalOwedToMe);
   if (netDebtEl) netDebtEl.textContent = formatMoney(data.totalOwedToMe - data.totalOwedByMe);
+  if (doubtfulNoteEl) {
+    if ((data.totalDoubtfulReceivables || 0) > 0) {
+      doubtfulNoteEl.textContent = `${tr('مستبعد كمشكوك فيه:', 'Excluded doubtful:', 'Dudoso excluido:')} ${formatMoney(data.totalDoubtfulReceivables)}`;
+      doubtfulNoteEl.classList.remove("hidden");
+    } else {
+      doubtfulNoteEl.classList.add("hidden");
+    }
+  }
 
   const debtsListEl = document.getElementById("debtsList");
   if (debtsListEl) {
@@ -1488,18 +1226,24 @@ function renderAll() {
         const pct = d.totalAmount > 0 ? Math.min(100, Math.round((d.paidAmount / d.totalAmount) * 100)) : 0;
         const remInst = Math.max(0, Number(d.totalInstallments || 1) - Number(d.paidInstallments || 0));
         const isOwedToMe = d.direction === "owed_to_me";
+        const isDoubtful = Boolean(isOwedToMe && d.doubtful);
         return `
-          <div class="atlas-well p-4 space-y-3 hover:border-[var(--color-border-strong)] transition-colors">
+          <div class="atlas-well p-4 space-y-3 hover:border-[var(--color-border-strong)] transition-colors ${isDoubtful ? 'opacity-85 border-[rgb(var(--rgb-warning)/0.45)]' : ''}">
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
-                <span class="text-[11px] px-2.5 py-0.5 rounded-full font-bold border ${isOwedToMe ? 'bg-positive-soft text-positive' : 'bg-negative-soft text-negative'}">
-                  ${isOwedToMe ? tr('مستحق لك (+)', 'Owed To You (+)', 'Por Cobrar (+)') : tr('التزام عليك (-)', 'Owed By You (-)', 'Por Pagar (-)')}
-                </span>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-[11px] px-2.5 py-0.5 rounded-full font-bold border ${isOwedToMe ? 'bg-positive-soft text-positive' : 'bg-negative-soft text-negative'}">
+                    ${isOwedToMe ? tr('مستحق لك (+)', 'Owed To You (+)', 'Por Cobrar (+)') : tr('التزام عليك (-)', 'Owed By You (-)', 'Por Pagar (-)')}
+                  </span>
+                  ${isDoubtful ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-warning-soft text-warning border font-bold">${escapeHtml(dict.debt_badge_doubtful || tr('مشكوك فيه (مستبعد)', 'Doubtful (Excluded)', 'Dudoso (Excluido)'))}</span>` : ''}
+                  ${d.installmentDay ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-surface border border-hairline text-subink font-mono">${escapeHtml((dict.debt_inst_day_badge || 'Day {day}/mo').replace('{day}', String(d.installmentDay)))}</span>` : ''}
+                </div>
                 <h5 class="text-xs font-bold text-ink mt-2 truncate">${escapeHtml(d.title)}</h5>
                 ${d.party ? `<p class="text-[11px] text-subink truncate">${escapeHtml(d.party)}</p>` : ''}
               </div>
               <div class="flex items-center gap-1 shrink-0">
                 ${rem > 0 ? `<button type="button" data-action="pay-debt" data-id="${escapeHtml(d.id)}" class="px-2.5 py-1 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-bold transition-colors" title="${dict.btn_pay_installment}"><i class="fa-solid fa-check me-1" aria-hidden="true"></i>${dict.btn_pay_installment}</button>` : ''}
+                ${d.dueDate ? `<button type="button" data-action="ics-debt" data-id="${escapeHtml(d.id)}" aria-label="${escapeHtml(dict.btn_add_calendar_ics || 'Calendar (.ics)')}" title="${escapeHtml(dict.btn_add_calendar_ics || 'Calendar (.ics)')}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-copper hover:bg-surface transition-colors"><i class="fa-regular fa-calendar-plus text-xs" aria-hidden="true"></i></button>` : ''}
                 <button type="button" data-action="edit-debt" data-id="${escapeHtml(d.id)}" aria-label="${dict.aria_edit_item}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-brand-400 hover:bg-surface transition-colors"><i class="fa-solid fa-pen-to-square text-xs" aria-hidden="true"></i></button>
                 <button type="button" data-action="delete-debt" data-id="${escapeHtml(d.id)}" aria-label="${dict.aria_delete_item}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-negative hover:bg-surface transition-colors"><i class="fa-solid fa-trash-can text-xs" aria-hidden="true"></i></button>
               </div>
@@ -1524,7 +1268,15 @@ function renderAll() {
     }
   }
 
-  // Render Savings Goals
+  // Render Savings Goals & Earmarked vs Free Cash Summary
+  const goalsCashEl = document.getElementById("goalsCashBreakdown");
+  if (goalsCashEl) {
+    goalsCashEl.innerHTML = `
+      <span>${escapeHtml(dict.goals_earmarked_label || tr('مجنّب للأهداف:', 'Earmarked:', 'Reservado:'))} <strong class="font-mono text-brand-400 blur-sensitive">${formatMoney(data.earmarkedGoalsCash || 0)}</strong></span>
+      <span class="text-hairline">·</span>
+      <span>${escapeHtml(dict.kpi_free_cash_label || tr('السيولة الحرة:', 'Free Cash:', 'Libre:'))} <strong class="font-mono ${data.freeLiquidCash >= 0 ? 'text-positive' : 'text-negative'} blur-sensitive">${formatMoney(data.freeLiquidCash || 0)}</strong></span>
+    `;
+  }
   const goalsGridEl = document.getElementById("savingsGoalsGrid");
   if (goalsGridEl) {
     const goals = appState.savingsGoals || [];
@@ -1631,6 +1383,7 @@ function renderAll() {
               </div>
               <div class="flex items-center gap-1 shrink-0">
                 ${!isCompleted ? `<button type="button" data-action="add-project-pmt" data-id="${escapeHtml(prj.id)}" class="px-2.5 py-1 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-bold transition-colors"><i class="fa-solid fa-plus me-1" aria-hidden="true"></i>${tr('دفعة', 'Payment', 'Pago')}</button>` : ''}
+                <button type="button" data-action="invoice-project" data-id="${escapeHtml(prj.id)}" aria-label="${escapeHtml(dict.btn_invoice_pdf || 'Client Invoice PDF')}" title="${escapeHtml(dict.btn_invoice_pdf || 'Client Invoice PDF')}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-ocean hover:bg-surface transition-colors"><i class="fa-solid fa-file-invoice-dollar text-xs" aria-hidden="true"></i></button>
                 <button type="button" data-action="edit-project" data-id="${escapeHtml(prj.id)}" aria-label="${dict.btn_edit_project}" title="${dict.btn_edit_project}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-brand-400 hover:bg-surface transition-colors"><i class="fa-solid fa-pen-to-square text-xs" aria-hidden="true"></i></button>
                 <button type="button" data-action="archive-project" data-id="${escapeHtml(prj.id)}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-copper hover:bg-surface transition-colors" title="${prj.archived ? tr('إلغاء الأرشفة', 'Unarchive', 'Desarchivar') : tr('أرشفة', 'Archive', 'Archivar')}"><i class="fa-solid ${prj.archived ? 'fa-box-open' : 'fa-box-archive'} text-xs" aria-hidden="true"></i></button>
                 <button type="button" data-action="delete-project" data-id="${escapeHtml(prj.id)}" aria-label="${dict.aria_delete_item}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-negative hover:bg-surface transition-colors"><i class="fa-solid fa-trash-can text-xs" aria-hidden="true"></i></button>
@@ -1652,363 +1405,84 @@ function renderAll() {
     renderPagination("projectsPagination", "projects", paginationState.projectsPage, prjTotal, prjPageSize);
   }
 
+  renderAccountsAndTransfers(data);
+  if (typeof renderQuickTemplatesBar === "function") renderQuickTemplatesBar();
   renderCertificatesSection(data);
   renderCharts(data);
   renderSmartAlertsAndPayday(data);
 }
 
-// ==========================================================================
-// Bank & Investment Certificates Renderer + Smart Alerts + Calendar (.ics)
-// ==========================================================================
-function renderCertificatesSection(data) {
-  const baseCurr = appState?.settings?.currency || "EGP";
-  const totEl = document.getElementById("certsTotalPrincipal");
-  const monEl = document.getElementById("certsEstMonthlyYield");
-  const annEl = document.getElementById("certsEstAnnualYield");
-  if (totEl) totEl.textContent = formatMoney(data?.certsPrincipalTotal || 0);
-  if (monEl) monEl.textContent = formatMoney(data?.certMonthlyYieldTotal || 0);
-  if (annEl) annEl.textContent = formatMoney(data?.certAnnualYieldTotal || 0);
-
-  const grid = document.getElementById("certificatesGrid");
-  if (!grid) return;
-  const certs = appState.certificates || [];
-  if (certs.length === 0) {
-    grid.innerHTML = `<div class="col-span-full p-6 text-center text-xs text-subink">${tr(
-      'لا توجد شهادات بنكية أو استثمارية مسجلة حالياً',
-      'No bank or investment certificates registered yet',
-      'No hay certificados bancarios registrados aún'
-    )}</div>`;
-    return;
-  }
-
-  const todayStr = getLocalTodayStr();
-  const dict = i18n[appState.settings.lang || "ar"] || i18n.en;
-  const freqLabels = {
-    monthly: dict.opt_payout_monthly || "Monthly",
-    quarterly: dict.opt_payout_quarterly || "Quarterly",
-    annual: dict.opt_payout_annual || "Annual",
-    maturity: dict.opt_payout_maturity || "At Maturity"
-  };
-
-  grid.innerHTML = certs.map((c) => {
-    const m = typeof getCertificateMetrics === "function" ? getCertificateMetrics(c, todayStr) : null;
-    if (!m) return "";
-    const cCurr = c.currency || baseCurr;
-    let badgeClass = "bg-well text-brand-400 border-hairline";
-    let badgeText = dict.cert_badge_active || "Active";
-    if (m.computedStatus === "redeemed") {
-      badgeClass = "bg-well text-subink border-hairline";
-      badgeText = dict.cert_badge_redeemed || "Redeemed";
-    } else if (m.computedStatus === "matured") {
-      badgeClass = "bg-positive-soft text-positive border";
-      badgeText = dict.cert_badge_matured || "Matured";
-    } else if (m.computedStatus === "maturing_soon") {
-      badgeClass = "bg-warning-soft text-warning border";
-      badgeText = `${dict.cert_badge_soon || "Maturing Soon"} (${m.daysUntilMaturity}d)`;
-    }
-
-    const ratesHtml = m.rateType === "tiered"
-      ? m.yearlyRates.map((r, idx) => {
-          const isCur = idx + 1 === m.currentYearNumber && m.computedStatus !== "redeemed";
-          return `<span class="px-2 py-0.5 rounded-lg text-[11px] font-mono border ${isCur ? 'bg-brand-600 text-white border-brand-600 font-bold' : 'bg-surface text-subink border-hairline'}">${escapeHtml(dict.cert_year_label || 'Year')} ${idx + 1}: ${r}%</span>`;
-        }).join(" ")
-      : `<span class="px-2.5 py-0.5 rounded-lg text-[11px] font-mono font-bold bg-surface text-brand-400 border border-hairline">${escapeHtml(dict.opt_rate_fixed ? `${m.fixedRate}%` : `${m.fixedRate}%`)}</span>`;
-
-    return `
-      <div class="atlas-well p-4 space-y-3 border ${m.computedStatus === 'maturing_soon' ? 'border-[rgb(var(--rgb-warning)/0.55)]' : 'border-hairline'}">
-        <div class="flex items-start justify-between gap-2">
-          <div class="min-w-0">
-            <span class="text-[11px] px-2.5 py-0.5 rounded-full font-bold border ${badgeClass}">${escapeHtml(badgeText)}</span>
-            <h5 class="text-sm font-bold text-ink mt-2 truncate">${escapeHtml(c.bankName)}</h5>
-            ${c.name ? `<p class="text-[11px] text-subink truncate">${escapeHtml(c.name)}</p>` : ''}
-          </div>
-          <div class="flex items-center gap-1 shrink-0 no-print">
-            ${c.status !== "redeemed" ? `<button type="button" data-action="redeem-cert" data-id="${escapeHtml(c.id)}" class="px-2.5 py-1 rounded-lg bg-well hover:border-[var(--color-border-strong)] border border-hairline text-[11px] font-bold text-ink transition-colors" title="${escapeHtml(dict.btn_redeem_cert || 'Redeem')}">${escapeHtml(dict.btn_redeem_cert || 'Redeem')}</button>` : ''}
-            <button type="button" data-action="ics-cert" data-id="${escapeHtml(c.id)}" aria-label="${escapeHtml(dict.btn_add_calendar_ics || 'Add to calendar')}" title="${escapeHtml(dict.btn_add_calendar_ics || 'Add to calendar')}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-copper hover:bg-surface transition-colors"><i class="fa-regular fa-calendar-plus text-xs" aria-hidden="true"></i></button>
-            <button type="button" data-action="edit-cert" data-id="${escapeHtml(c.id)}" aria-label="${escapeHtml(dict.aria_edit_item || 'Edit')}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-brand-400 hover:bg-surface transition-colors"><i class="fa-solid fa-pen-to-square text-xs" aria-hidden="true"></i></button>
-            <button type="button" data-action="delete-cert" data-id="${escapeHtml(c.id)}" aria-label="${escapeHtml(dict.aria_delete_item || 'Delete')}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-negative hover:bg-surface transition-colors"><i class="fa-solid fa-trash-can text-xs" aria-hidden="true"></i></button>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-3 gap-2 text-center bg-surface p-2.5 rounded-xl border border-hairline text-xs font-mono">
-          <div><span class="text-subink font-sans block text-[11px]">${tr('المودع', 'Principal', 'Capital')}</span><strong class="text-ink num-tabular blur-sensitive">${formatForeignMoney(m.principal, cCurr)}</strong></div>
-          <div><span class="text-subink font-sans block text-[11px]">${tr('العائد الشهري', 'Monthly', 'Mensual')}</span><strong class="text-positive num-tabular blur-sensitive">+${formatForeignMoney(m.monthlyYield, cCurr)}</strong></div>
-          <div><span class="text-subink font-sans block text-[11px]">${tr('نسبة السنة', 'Rate Now', 'Tasa')}</span><strong class="text-brand-400 num-tabular">${m.currentAnnualRate}%</strong></div>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-1.5">
-          ${ratesHtml}
-          <span class="text-[11px] text-subink ms-auto">${escapeHtml(freqLabels[c.payoutFreq] || '')}</span>
-        </div>
-
-        <div class="space-y-1.5">
-          <div class="flex justify-between text-[11px] text-subink font-mono">
-            <span>${escapeHtml(c.startDate)} → ${escapeHtml(c.maturityDate)}</span>
-            <span>${m.progressPct}%</span>
-          </div>
-          <div class="w-full bg-surface h-2 rounded-full overflow-hidden border border-hairline">
-            <div class="h-full ${m.computedStatus === 'maturing_soon' ? 'bg-[var(--color-warning)]' : 'bg-[var(--color-primary-solid)]'} rounded-full" style="width:${m.progressPct}%"></div>
-          </div>
-        </div>
-      </div>
-    `;
-  }).join("");
-}
-
-function evaluateWalletAlerts(data) {
-  const dict = i18n[appState?.settings?.lang || "ar"] || i18n.en;
-  const now = new Date();
-  const todayStr = typeof getLocalTodayStr === "function" ? getLocalTodayStr(now) : now.toISOString().slice(0, 10);
-  const curYM = todayStr.slice(0, 7);
-  const curDay = now.getDate();
-  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const paydayDay = Math.min(daysInMonth, Math.max(1, Number(appState?.settings?.paydayDay || 27)));
-  const alreadyHasSalaryTx = (appState.personalIncomes || []).some(
-    i => (i.date || "").startsWith(curYM) && i.category === "salary"
-  );
-  const isPaydayWindow = curDay >= paydayDay && appState?.settings?.lastSalaryAckMonth !== curYM && !alreadyHasSalaryTx;
-  const showPaydayBanner = isPaydayWindow && appState?.settings?.lastSalarySnoozeDate !== todayStr;
-
-  const alerts = [];
-
-  if (isPaydayWindow) {
-    alerts.push({
-      id: `payday-${curYM}`,
-      type: "payday",
-      severity: "info",
-      title: dict.payday_banner_title || "Monthly Salary Check-In",
-      desc: dict.payday_banner_desc || "Have you received this month's salary yet?"
-    });
-  }
-
-  // Monthly Budget 80% / 100%+ Alert
-  const budgetCfg = appState.monthlyBudget || { enabled: false, amount: 0 };
-  if (budgetCfg.enabled && budgetCfg.amount > 0 && data) {
-    const pct = Math.round((data.budgetPeriodObligations / budgetCfg.amount) * 100);
-    if (pct >= 100) {
-      alerts.push({
-        id: `budget-100-${data.targetBudgetMonth}`,
-        type: "budget",
-        severity: "high",
-        title: (dict.alert_type_budget_100 || "Budget exceeded ({pct}%)").replace("{pct}", String(pct)),
-        desc: `${formatMoney(data.budgetPeriodObligations)} / ${formatMoney(budgetCfg.amount)}`
-      });
-    } else if (pct >= 80) {
-      alerts.push({
-        id: `budget-80-${data.targetBudgetMonth}`,
-        type: "budget",
-        severity: "medium",
-        title: (dict.alert_type_budget_80 || "Budget reached {pct}%").replace("{pct}", String(pct)),
-        desc: `${formatMoney(data.budgetPeriodObligations)} / ${formatMoney(budgetCfg.amount)}`
-      });
-    }
-  }
-
-  const parseUtc = (ymd) => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(ymd || ""))) return null;
-    const [y, m, d] = ymd.split("-").map(Number);
-    return Date.UTC(y, m - 1, d);
-  };
-  const todayUtc = parseUtc(todayStr);
-
-  // Debts & Installments due within 7 days or overdue
-  (appState.debts || []).forEach((d) => {
-    const rem = Math.max(0, Number(d.totalAmount || 0) - Number(d.paidAmount || 0));
-    if (rem <= 0 || !d.dueDate) return;
-    const dueUtc = parseUtc(d.dueDate);
-    if (dueUtc === null || todayUtc === null) return;
-    const diffDays = Math.round((dueUtc - todayUtc) / 86400000);
-    if (diffDays <= 7) {
-      alerts.push({
-        id: `debt-${d.id}-${d.dueDate}`,
-        type: "debt",
-        recordId: d.id,
-        severity: diffDays <= 0 ? "high" : "medium",
-        title: (dict.alert_type_debt_due || "Debt Due: {title}").replace("{title}", d.title || ""),
-        desc: `${formatMoney(rem)} · ${d.dueDate} (${diffDays < 0 ? tr('متأخر', 'Overdue', 'Vencido') : diffDays === 0 ? tr('اليوم', 'Today', 'Hoy') : tr(`بعد ${diffDays} يوم`, `In ${diffDays}d`, `En ${diffDays}d`)})`
-      });
-    }
-  });
-
-  // Bank & Investment Certificates maturing within 14 days or matured
-  (appState.certificates || []).forEach((c) => {
-    if (c.status === "redeemed") return;
-    const m = typeof getCertificateMetrics === "function" ? getCertificateMetrics(c, todayStr) : null;
-    if (!m) return;
-    if (m.daysUntilMaturity <= 14) {
-      const label = c.name ? `${c.bankName} — ${c.name}` : c.bankName;
-      alerts.push({
-        id: `cert-${c.id}-${c.maturityDate}`,
-        type: "certificate",
-        recordId: c.id,
-        severity: m.daysUntilMaturity <= 0 ? "high" : "medium",
-        title: (dict.alert_type_cert_maturity || "Certificate Maturing: {title}").replace("{title}", label),
-        desc: `${formatForeignMoney(m.principal, c.currency || appState.settings.currency)} · ${c.maturityDate} (${m.daysUntilMaturity <= 0 ? tr('حلّ موعد الفك', 'Matured today', 'Vence hoy') : tr(`متبقي ${m.daysUntilMaturity} يوم`, `${m.daysUntilMaturity}d left`, `${m.daysUntilMaturity} días`)})`
-      });
-    }
-  });
-
-  return { alerts, showPaydayBanner, curYM, todayStr };
-}
-
-function downloadCalendarEvent({ title, description, dateStr, uid }) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || ""))) return;
-  const ymdCompact = dateStr.replace(/-/g, "");
-  const cleanText = (s) => String(s || "").replace(/[\r\n,;]/g, " ").trim();
-  const ics = [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//PureTech Wallet//Atlas Oasis//EN",
-    "BEGIN:VEVENT",
-    `UID:${cleanText(uid || generateUniqueId("cal"))}@puretech.local`,
-    `DTSTAMP:${ymdCompact}T080000Z`,
-    `DTSTART;VALUE=DATE:${ymdCompact}`,
-    `SUMMARY:${cleanText(title)}`,
-    `DESCRIPTION:${cleanText(description)}`,
-    "BEGIN:VALARM",
-    "TRIGGER:-PT0M",
-    "ACTION:DISPLAY",
-    `DESCRIPTION:${cleanText(title)}`,
-    "END:VALARM",
-    "END:VEVENT",
-    "END:VCALENDAR"
-  ].join("\r\n");
-
-  const blob = new Blob([ics], { type: "text/calendar;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `PureTech_Reminder_${ymdCompact}.ics`;
-  a.click();
-  URL.revokeObjectURL(url);
-  showToast(tr('تم تحميل تذكير التقويم (.ics)', 'Calendar reminder downloaded (.ics)', 'Recordatorio descargado (.ics)'));
-}
-
-function notifyViaPWAIfEnabled(alerts, todayStr) {
-  if (typeof navigator !== "undefined") {
-    try {
-      if (alerts.length > 0 && typeof navigator.setAppBadge === "function") {
-        navigator.setAppBadge(alerts.length).catch?.(() => {});
-      } else if (alerts.length === 0 && typeof navigator.clearAppBadge === "function") {
-        navigator.clearAppBadge().catch?.(() => {});
-      }
-    } catch (_) {}
-  }
-
-  if (!appState?.settings?.pwaAlertsEnabled || alerts.length === 0) return;
-  if (typeof window.Notification !== "function" || window.Notification.permission !== "granted") return;
-
-  let notifiedMap = {};
-  try {
-    notifiedMap = JSON.parse(localStorage.getItem("puretech_wallet_notified_v1") || "{}") || {};
-  } catch (_) {}
-
-  const freshAlerts = alerts.filter(a => notifiedMap[a.id] !== todayStr);
-  if (freshAlerts.length === 0) return;
-
-  freshAlerts.forEach(a => { notifiedMap[a.id] = todayStr; });
-  try {
-    localStorage.setItem("puretech_wallet_notified_v1", JSON.stringify(notifiedMap));
-  } catch (_) {}
-
-  const top = freshAlerts[0];
-  const body = freshAlerts.length > 1 ? `${top.desc} (+${freshAlerts.length - 1})` : top.desc;
-  const opts = { body, icon: "./icons/icon-192.png", badge: "./icons/icon-192.png", tag: top.id };
-
-  if (navigator.serviceWorker?.ready) {
-    navigator.serviceWorker.ready.then(reg => {
-      if (reg?.showNotification) reg.showNotification(top.title, opts);
-      else new window.Notification(top.title, opts);
-    }).catch(() => {});
-  } else {
-    try { new window.Notification(top.title, opts); } catch (_) {}
-  }
-}
-
-function renderSmartAlertsAndPayday(data) {
-  const { alerts, showPaydayBanner, todayStr } = evaluateWalletAlerts(data);
+function renderAccountsAndTransfers(data) {
+  const gridEl = document.getElementById("accountsBalancesGrid");
+  const totalCheckEl = document.getElementById("accountsTotalVerifyText");
+  const transfersEl = document.getElementById("transfersList");
   const dict = i18n[appState?.settings?.lang || "ar"] || i18n.en;
 
-  const banner = document.getElementById("paydayCheckinBanner");
-  if (banner) {
-    banner.classList.toggle("hidden", !showPaydayBanner);
+  const balances = data?.accountBalances || (typeof computeAccountBalances === "function" ? computeAccountBalances() : []);
+  if (gridEl) {
+    const typeIcons = {
+      cash: "fa-money-bill-wave text-positive",
+      bank: "fa-building-columns text-brand-400",
+      instapay: "fa-bolt text-ocean",
+      ewallet: "fa-mobile-screen-button text-copper",
+      other: "fa-wallet text-subink"
+    };
+    const activeAccounts = balances.filter(a => !a.archived);
+    gridEl.innerHTML = activeAccounts.map((acc) => {
+      const iconCls = typeIcons[acc.type] || typeIcons.other;
+      const canDelete = activeAccounts.length > 1 && acc.id !== "acc-cash";
+      return `
+        <div class="atlas-well p-3.5 flex flex-col justify-between gap-2">
+          <div class="flex items-center justify-between gap-1.5">
+            <div class="flex items-center gap-2 min-w-0">
+              <i class="fa-solid ${iconCls} text-xs shrink-0" aria-hidden="true"></i>
+              <span class="text-xs font-bold text-ink truncate">${escapeHtml(acc.name)}</span>
+            </div>
+            <div class="flex items-center gap-0.5 shrink-0 no-print">
+              <button type="button" data-action="edit-account" data-id="${escapeHtml(acc.id)}" aria-label="${escapeHtml(dict.aria_edit_item || 'Edit')}" class="w-7 h-7 flex items-center justify-center rounded-lg text-subink hover:text-brand-400"><i class="fa-solid fa-pen-to-square text-[11px]" aria-hidden="true"></i></button>
+              ${canDelete ? `<button type="button" data-action="delete-account" data-id="${escapeHtml(acc.id)}" aria-label="${escapeHtml(dict.aria_delete_item || 'Delete')}" class="w-7 h-7 flex items-center justify-center rounded-lg text-subink hover:text-negative"><i class="fa-solid fa-trash-can text-[11px]" aria-hidden="true"></i></button>` : ''}
+            </div>
+          </div>
+          <strong class="font-mono text-sm sm:text-base font-bold ${acc.balance < 0 ? 'text-negative' : 'text-ink'} blur-sensitive num-tabular">${formatMoney(acc.balance)}</strong>
+        </div>
+      `;
+    }).join("");
   }
 
-  const badgeDot = document.getElementById("alertsBadgeDot");
-  if (badgeDot) {
-    badgeDot.textContent = String(alerts.length);
-    badgeDot.classList.toggle("hidden", alerts.length === 0);
+  if (totalCheckEl) {
+    const sumAcc = balances.reduce((s, a) => s + Number(a.balance || 0), 0);
+    totalCheckEl.textContent = formatMoney(sumAcc);
   }
 
-  const permEl = document.getElementById("pwaAlertPermStatus");
-  const enableBtn = document.getElementById("btnEnablePwaAlerts");
-  if (permEl) {
-    const perm = (typeof window.Notification === "function" && window.Notification.permission) || "default";
-    permEl.textContent = perm === "granted" && appState?.settings?.pwaAlertsEnabled
-      ? tr('إشعارات الجهاز: مفعّلة', 'Device Alerts: Enabled', 'Alertas del Dispositivo: Activas')
-      : (perm === "denied"
-          ? (dict.pwa_alerts_denied || 'Blocked in browser')
-          : tr('إشعارات الجهاز: متوقفة', 'Device Alerts: Off', 'Alertas del Dispositivo: Inactivas'));
-  }
-  if (enableBtn) {
-    const isActive = typeof window.Notification === "function" && window.Notification.permission === "granted" && appState?.settings?.pwaAlertsEnabled;
-    enableBtn.classList.toggle("hidden", Boolean(isActive));
-  }
-
-  const modalList = document.getElementById("alertsModalList");
-  if (modalList) {
-    if (alerts.length === 0) {
-      modalList.innerHTML = `<div class="p-6 text-center text-xs text-subink atlas-well">${escapeHtml(dict.alerts_empty || 'No alerts today.')}</div>`;
+  if (transfersEl) {
+    const transfers = sortByDateDesc(appState?.accountTransfers || []).slice(0, 8);
+    if (transfers.length === 0) {
+      transfersEl.innerHTML = `<div class="text-[11px] text-subink py-2">${escapeHtml(dict.transfers_empty || tr('لا توجد تحويلات داخلية مسجلة بين الحسابات بعد.', 'No internal account transfers logged yet.', 'No hay transferencias entre cuentas aún.'))}</div>`;
     } else {
-      modalList.innerHTML = alerts.map(a => {
-        const icon = a.type === "payday"
-          ? "fa-sack-dollar text-copper"
-          : a.type === "budget"
-            ? "fa-gauge-high text-warning"
-            : a.type === "debt"
-              ? "fa-hand-holding-dollar text-negative"
-              : "fa-building-columns text-brand-400";
-        let actionsHtml = "";
-        if (a.type === "payday") {
-          actionsHtml = `
-            <div class="flex flex-wrap gap-1.5 pt-1">
-              <button type="button" data-action="alert-log-salary" class="px-3 py-1.5 rounded-lg atlas-btn-accent text-[11px] font-bold">${escapeHtml(dict.btn_salary_received || 'Log Salary')}</button>
-              <button type="button" data-action="alert-ack-salary" class="px-3 py-1.5 rounded-lg bg-surface border border-hairline text-[11px] font-bold text-positive">${escapeHtml(dict.btn_salary_already_logged || 'Already Logged')}</button>
-            </div>
-          `;
-        } else if (a.type === "debt" && a.recordId) {
-          actionsHtml = `
-            <div class="flex flex-wrap gap-1.5 pt-1">
-              <button type="button" data-action="pay-debt" data-id="${escapeHtml(a.recordId)}" class="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-[11px] font-bold">${escapeHtml(dict.btn_pay_installment || 'Pay Installment')}</button>
-              <button type="button" data-action="ics-debt" data-id="${escapeHtml(a.recordId)}" class="px-3 py-1.5 rounded-lg bg-surface border border-hairline text-[11px] font-bold text-ink">${escapeHtml(dict.btn_add_calendar_ics || 'Calendar (.ics)')}</button>
-            </div>
-          `;
-        } else if (a.type === "certificate" && a.recordId) {
-          actionsHtml = `
-            <div class="flex flex-wrap gap-1.5 pt-1">
-              <button type="button" data-action="redeem-cert" data-id="${escapeHtml(a.recordId)}" class="px-3 py-1.5 rounded-lg atlas-btn-primary text-[11px] font-bold">${escapeHtml(dict.btn_redeem_cert || 'Mark Redeemed')}</button>
-              <button type="button" data-action="ics-cert" data-id="${escapeHtml(a.recordId)}" class="px-3 py-1.5 rounded-lg bg-surface border border-hairline text-[11px] font-bold text-ink">${escapeHtml(dict.btn_add_calendar_ics || 'Calendar (.ics)')}</button>
-            </div>
-          `;
-        }
+      transfersEl.innerHTML = transfers.map((t) => {
+        const fromName = getAccountNameById(t.fromAccountId) || t.fromAccountId;
+        const toName = getAccountNameById(t.toAccountId) || t.toAccountId;
         return `
-          <div class="atlas-well p-3.5 space-y-2 border ${a.severity === 'high' ? 'border-[rgb(var(--rgb-negative)/0.5)]' : 'border-hairline'}">
-            <div class="flex items-start gap-2.5">
-              <i class="fa-solid ${icon} mt-0.5 shrink-0" aria-hidden="true"></i>
-              <div class="min-w-0">
-                <h4 class="text-xs font-bold text-ink">${escapeHtml(a.title)}</h4>
-                <p class="text-[11px] text-subink mt-0.5 font-mono blur-sensitive">${escapeHtml(a.desc)}</p>
-              </div>
+          <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-surface border border-hairline text-xs">
+            <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+              <span class="font-bold text-ink">${escapeHtml(fromName)}</span>
+              <i class="fa-solid fa-arrow-right rtl:rotate-180 text-[10px] text-ocean" aria-hidden="true"></i>
+              <span class="font-bold text-brand-400">${escapeHtml(toName)}</span>
+              ${t.note ? `<span class="text-subink text-[11px] truncate">• ${escapeHtml(t.note)}</span>` : ''}
+              <span class="font-mono text-[10px] text-subink">${escapeHtml(t.date)}</span>
             </div>
-            ${actionsHtml}
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span class="font-mono font-bold text-ocean blur-sensitive num-tabular">${formatMoney(t.amount)}</span>
+              <button type="button" data-action="delete-transfer" data-id="${escapeHtml(t.id)}" aria-label="${escapeHtml(dict.aria_delete_item || 'Delete')}" class="w-7 h-7 flex items-center justify-center rounded-lg text-subink hover:text-negative no-print"><i class="fa-solid fa-trash-can text-[11px]" aria-hidden="true"></i></button>
+            </div>
           </div>
         `;
       }).join("");
     }
   }
-
-  notifyViaPWAIfEnabled(alerts, todayStr);
 }
+
+// Certificates & Alerts UI live in js/modules/alerts-certs.js
 
 // Chart.js Visualization Controllers
 function renderCharts(data) {
@@ -2112,8 +1586,8 @@ function renderCharts(data) {
       tr('صناع المحتوى', 'Content Creators', 'Creadores'),
       tr('العمل الحر', 'Freelancing', 'Freelance')
     ];
-    const inflows = [data.personalIncome, data.creatorRev, data.freelanceRev];
-    const outflows = [data.personalObligations, data.creatorExp, data.freelanceExp];
+    const inflows = [data.operatingPersonalIncome ?? data.personalIncome, data.creatorRev, data.freelanceRev];
+    const outflows = [data.operatingPersonalObligations ?? data.personalObligations, data.creatorExp, data.freelanceExp];
     const inflowColor = isLight ? '#0F766E' : '#14B8A6';
     const outflowColor = isLight ? '#B91C1C' : '#F87171';
 
@@ -2221,10 +1695,10 @@ function renderCharts(data) {
 
     recentMonths.forEach(m => {
       let incSum = appState.personalIncomes
-        .filter(i => (i.date || "").startsWith(m))
+        .filter(i => i.entryKind !== "capital_transfer" && (i.date || "").startsWith(m))
         .reduce((s, i) => s + Number(i.amount || 0), 0);
       let expSum = appState.personalObligations
-        .filter(e => (e.date || "").startsWith(m))
+        .filter(e => e.entryKind !== "capital_transfer" && (e.date || "").startsWith(m))
         .reduce((s, e) => s + Number(e.amount || 0), 0);
 
       if (includeOnline) {
@@ -2525,41 +1999,42 @@ async function fetchLiveMarketRates(isManual = false) {
     let eurInBase = null;
     let goldGramInBase = null;
 
-    // 1. Primary Exchange Rate Source: Fawazahmed0 Currency API via jsDelivr CDN
+    // 1. Primary Exchange Rate Source: Versioned ExchangeRate-API (v6)
     try {
-      const json = await fetchJsonWithTimeout(`https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/${baseLower}.json`);
-      const ratesObj = json && json[baseLower];
-      if (ratesObj) {
-        if (isSaneMarketRate(ratesObj.usd)) {
-          const calcUsd = 1 / Number(ratesObj.usd);
-          if (isSaneMarketRate(calcUsd)) usdInBase = calcUsd;
-        }
-        if (isSaneMarketRate(ratesObj.eur)) {
-          const calcEur = 1 / Number(ratesObj.eur);
-          if (isSaneMarketRate(calcEur)) eurInBase = calcEur;
-        }
-        if (isSaneMarketRate(ratesObj.xau)) {
-          const xauInBase = 1 / Number(ratesObj.xau);
-          const g = xauInBase / TROY_OUNCE_GRAMS;
-          if (isSaneMarketRate(g)) goldGramInBase = g;
-        }
+      const dataPrimary = await fetchJsonWithTimeout(`https://open.er-api.com/v6/latest/USD`);
+      if (dataPrimary && dataPrimary.rates && isSaneMarketRate(dataPrimary.rates[baseCurr])) {
+        const usdToBase = Number(dataPrimary.rates[baseCurr]);
+        const usdToEur = isSaneMarketRate(dataPrimary.rates.EUR) ? Number(dataPrimary.rates.EUR) : 0.92;
+        if (isSaneMarketRate(usdToBase)) usdInBase = usdToBase;
+        const calcEur = usdToBase / usdToEur;
+        if (isSaneMarketRate(calcEur)) eurInBase = calcEur;
       }
     } catch (e) {
-      console.warn("Primary CDN currency API fallback:", e);
+      console.warn("Primary v6 ExchangeRate-API fallback:", e);
     }
 
-    // 2. Fallback Exchange Rate Source: Open ExchangeRate-API
-    if (!usdInBase || !eurInBase) {
+    // 2. Fallback Exchange Rate & Precious Metals Source: Fawazahmed0 Currency API
+    if (!usdInBase || !eurInBase || !goldGramInBase) {
       try {
-        const data2 = await fetchJsonWithTimeout(`https://open.er-api.com/v6/latest/USD`);
-        if (data2 && data2.rates && isSaneMarketRate(data2.rates[baseCurr])) {
-          const usdToBase = Number(data2.rates[baseCurr]);
-          const usdToEur = isSaneMarketRate(data2.rates.EUR) ? Number(data2.rates.EUR) : 0.92;
-          usdInBase = usdToBase;
-          eurInBase = usdToBase / usdToEur;
+        const json = await fetchJsonWithTimeout(`https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/${baseLower}.json`);
+        const ratesObj = json && json[baseLower];
+        if (ratesObj) {
+          if (!usdInBase && isSaneMarketRate(ratesObj.usd)) {
+            const calcUsd = 1 / Number(ratesObj.usd);
+            if (isSaneMarketRate(calcUsd)) usdInBase = calcUsd;
+          }
+          if (!eurInBase && isSaneMarketRate(ratesObj.eur)) {
+            const calcEur = 1 / Number(ratesObj.eur);
+            if (isSaneMarketRate(calcEur)) eurInBase = calcEur;
+          }
+          if (isSaneMarketRate(ratesObj.xau)) {
+            const xauInBase = 1 / Number(ratesObj.xau);
+            const g = xauInBase / TROY_OUNCE_GRAMS;
+            if (isSaneMarketRate(g)) goldGramInBase = g;
+          }
         }
       } catch (e) {
-        console.warn("Secondary ExchangeRate-API fallback:", e);
+        console.warn("Secondary currency API fallback:", e);
       }
     }
 
@@ -2631,18 +2106,19 @@ document.addEventListener("DOMContentLoaded", async () => {
   updateLanguageUI();
 
   function scrubLockedDomMetrics() {
-    ["kpiNetWorth", "kpiLiquidity", "kpiAssetsValue", "kpiOnlineEarnings", "certsTotalPrincipal", "certsEstMonthlyYield", "certsEstAnnualYield"].forEach((id) => {
+    ["kpiNetWorth", "kpiLiquidity", "kpiFreeLiquidity", "kpiEarmarkedGoals", "kpiAssetsValue", "kpiOnlineEarnings", "certsTotalPrincipal", "certsEstMonthlyYield", "certsEstAnnualYield"].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.textContent = "••••••";
     });
-    ["incomesList", "obligationsList", "assetsTableBody", "certificatesGrid", "debtsList", "savingsGoalsGrid", "freelanceProjectsGrid"].forEach((id) => {
+    ["incomesList", "obligationsList", "assetsTableBody", "certificatesGrid", "debtsList", "savingsGoalsGrid", "freelanceProjectsGrid", "accountsBalancesGrid", "transfersList", "quickTemplatesList"].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.innerHTML = "";
     });
   }
 
-  const isBootPinLocked = Boolean(appState?.settings?.pinEnabled && appState?.settings?.pinCode) && sessionStorage.getItem("puretech_unlocked") !== "true";
-  if (!isBootPinLocked) {
+  const isVaultLockedAtBoot = typeof hasPendingEncryptedVault === "function" && hasPendingEncryptedVault();
+  const isBootPinLocked = !isVaultLockedAtBoot && Boolean(appState?.settings?.pinEnabled && appState?.settings?.pinCode) && sessionStorage.getItem("puretech_unlocked") !== "true";
+  if (!isVaultLockedAtBoot && !isBootPinLocked) {
     renderAll();
   } else {
     scrubLockedDomMetrics();
@@ -2656,17 +2132,56 @@ document.addEventListener("DOMContentLoaded", async () => {
     renderAll();
   });
 
-  // App PIN Lock & Security System (With PBKDF2 Verification + Brute-Force Cooldown + Deferred Render)
+  // Encrypted Local Vault at Rest + Quick PIN Lock System
   let failedPinAttempts = 0;
   let pinLockoutUntil = 0;
 
+  function updateVaultSecurityUI() {
+    const dict = i18n[appState?.settings?.lang || "ar"] || i18n.en;
+    const isEncrypted = Boolean(appState?.settings?.vaultEnabled);
+    const badgeEl = document.getElementById("vaultEncryptionBadge");
+    const toggleBtn = document.getElementById("btnToggleVaultEncryption");
+    const lockBtn = document.getElementById("btnLockVaultNow");
+    if (badgeEl) {
+      badgeEl.textContent = isEncrypted
+        ? (dict.vault_status_encrypted || tr('مشفّرة AES-256-GCM محلياً', 'Encrypted AES-256-GCM at Rest', 'Cifrada AES-256-GCM'))
+        : (dict.vault_status_plain || tr('غير مشفرة على القرص', 'Standard Local Storage', 'Almacenamiento Estándar'));
+      badgeEl.className = isEncrypted
+        ? "px-2.5 py-1 rounded-full text-[11px] font-bold bg-positive-soft text-positive border"
+        : "px-2.5 py-1 rounded-full text-[11px] font-bold bg-well text-subink border border-hairline";
+    }
+    if (toggleBtn) {
+      toggleBtn.textContent = isEncrypted
+        ? (dict.btn_disable_vault || tr('تعطيل تشفير الخزنة', 'Disable Vault Encryption', 'Desactivar Cifrado'))
+        : (dict.btn_enable_vault || tr('تفعيل تشفير الخزنة محلياً', 'Enable Encrypted Vault', 'Activar Bóveda Cifrada'));
+      toggleBtn.className = isEncrypted
+        ? "px-4 py-2 rounded-xl bg-negative-soft hover:bg-[rgb(var(--rgb-negative)/0.2)] text-negative border text-xs font-bold transition-colors"
+        : "px-4 py-2 rounded-xl atlas-btn-accent text-xs font-bold";
+    }
+    if (lockBtn) {
+      lockBtn.classList.toggle("hidden", !isEncrypted);
+    }
+  }
+
   function checkPinSecurityOnStartup() {
+    updateVaultSecurityUI();
+    const isVaultPending = typeof hasPendingEncryptedVault === "function" && hasPendingEncryptedVault();
+    const vaultUnlockModal = document.getElementById("vaultUnlockModal");
     const isPinActive = Boolean(appState?.settings?.pinEnabled && appState?.settings?.pinCode);
+    const isVaultActive = Boolean(appState?.settings?.vaultEnabled);
     const quickLockBtn = document.getElementById("btnQuickLock");
     if (quickLockBtn) {
-      if (isPinActive) quickLockBtn.classList.remove("hidden");
+      if (isPinActive || isVaultActive) quickLockBtn.classList.remove("hidden");
       else quickLockBtn.classList.add("hidden");
     }
+
+    if (isVaultPending && vaultUnlockModal) {
+      scrubLockedDomMetrics();
+      document.getElementById("pinLockScreen")?.classList.add("hidden");
+      openAccessibleModal(vaultUnlockModal, document.getElementById("vaultUnlockInput"));
+      return;
+    }
+    if (vaultUnlockModal) vaultUnlockModal.classList.add("hidden");
 
     const pinToggle = document.getElementById("pinLockEnabledToggle");
     const pinBox = document.getElementById("pinSettingsBox");
@@ -2703,6 +2218,102 @@ document.addEventListener("DOMContentLoaded", async () => {
   let activeWorkspaceId = "tab-overview";
 
   checkPinSecurityOnStartup();
+
+  document.getElementById("vaultUnlockForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const inp = document.getElementById("vaultUnlockInput");
+    const errEl = document.getElementById("vaultUnlockError");
+    const pwd = inp?.value || "";
+    if (!pwd) return;
+
+    const res = typeof unlockEncryptedVaultWithPassphrase === "function"
+      ? await unlockEncryptedVaultWithPassphrase(pwd)
+      : { ok: false };
+
+    if (res.ok && res.state) {
+      appState = res.state;
+      sessionStorage.setItem("puretech_unlocked", "true");
+      closeAccessibleModal(document.getElementById("vaultUnlockModal"));
+      if (errEl) errEl.classList.add("hidden");
+      if (inp) inp.value = "";
+      updateLanguageUI();
+      checkPinSecurityOnStartup();
+      renderAll();
+      setTimeout(() => {
+        if (typeof triggerOnboardingTour === "function") triggerOnboardingTour();
+      }, 240);
+      showToast(tr('تم فك تشفير الخزنة بنجاح', 'Encrypted vault unlocked', 'Bóveda descifrada con éxito'));
+    } else {
+      if (errEl) {
+        errEl.textContent = tr('كلمة مرور الخزنة غير صحيحة', 'Incorrect vault passphrase', 'Contraseña incorrecta');
+        errEl.classList.remove("hidden");
+      }
+      if (inp) {
+        inp.value = "";
+        inp.focus();
+      }
+    }
+  });
+
+  document.getElementById("btnForgotVault")?.addEventListener("click", async () => {
+    const confirmed = await requestConfirmation(
+      tr('إعادة ضبط الخزنة المشفرة', 'Reset Encrypted Vault', 'Restablecer Bóveda'),
+      tr('تنبيه: لا يمكن استعادة البيانات المشفرة بدون كلمة المرور! هل تريد مسحها والبدء بمحفظة جديدة فارغة؟', 'Encrypted data cannot be recovered without its passphrase. Wipe encrypted storage and start fresh?', 'Los datos cifrados no pueden recuperarse sin su contraseña. ¿Borrar y reiniciar?')
+    );
+    if (confirmed) {
+      const currentLang = appState?.settings?.lang || detectInitialLanguage();
+      if (typeof wipeVaultSession === "function") wipeVaultSession();
+      appState = getDefaultCleanState();
+      appState.settings.lang = currentLang;
+      await persistCleanState(appState);
+      sessionStorage.setItem("puretech_unlocked", "true");
+      closeAccessibleModal(document.getElementById("vaultUnlockModal"));
+      updateLanguageUI();
+      checkPinSecurityOnStartup();
+      renderAll();
+      showToast(tr('تم مسح الخزنة والبدء من الصفر', 'Vault wiped cleanly', 'Bóveda reiniciada'));
+    }
+  });
+
+  document.getElementById("btnToggleVaultEncryption")?.addEventListener("click", async () => {
+    if (typeof crypto === "undefined" || !crypto.subtle) {
+      showToast(tr('تشفير WebCrypto يتطلب اتصال HTTPS أو localhost', 'WebCrypto requires HTTPS or localhost', 'WebCrypto requiere HTTPS o localhost'), 'error');
+      return;
+    }
+    const isEncrypted = Boolean(appState?.settings?.vaultEnabled);
+    if (!isEncrypted) {
+      const pwd = await requestBackupPassword(
+        tr('تفعيل الخزنة المشفرة محلياً (AES-256-GCM)', 'Enable Encrypted Local Vault', 'Activar Bóveda Cifrada'),
+        tr('أدخل كلمة مرور قوية (6 أحرف فأكثر) لتشفير كل بياناتك داخل المتصفح نفسه:', 'Enter a strong passphrase (6+ chars) to encrypt all local browser storage at rest:', 'Ingresa una contraseña segura (6+ caracteres):'),
+        true
+      );
+      if (!pwd) return;
+      try {
+        await enableEncryptedVaultWithPassphrase(pwd, appState);
+        sessionStorage.setItem("puretech_unlocked", "true");
+        checkPinSecurityOnStartup();
+        showToast(tr('تم تفعيل تشفير التخزين المحلي بنجاح!', 'Local storage encrypted with AES-256-GCM!', '¡Almacenamiento local cifrado!'));
+      } catch (err) {
+        showToast(tr('تعذر تفعيل التشفير المحلي', 'Could not enable vault encryption', 'No se pudo activar el cifrado'), 'error');
+      }
+    } else {
+      const pwd = await requestBackupPassword(
+        tr('تعطيل تشفير الخزنة المحلية', 'Disable Encrypted Vault', 'Desactivar Bóveda Cifrada'),
+        tr('أدخل كلمة مرور الخزنة الحالية لتأكيد فك التشفير الدائم:', 'Enter your current vault passphrase to revert to standard storage:', 'Ingresa la contraseña actual de la bóveda:'),
+        false
+      );
+      if (!pwd) return;
+      try {
+        await disableEncryptedVaultWithPassphrase(pwd, appState);
+        checkPinSecurityOnStartup();
+        showToast(tr('تم تعطيل التشفير المحلي وحفظ البيانات', 'Vault encryption disabled', 'Cifrado desactivado'));
+      } catch (err) {
+        showToast(tr('كلمة المرور غير صحيحة', 'Wrong vault passphrase', 'Contraseña incorrecta'), 'error');
+      }
+    }
+  });
+
+  document.getElementById("btnLockVaultNow")?.addEventListener("click", () => lockWalletNow());
 
   document.getElementById("pinUnlockForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -2791,6 +2402,22 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   function lockWalletNow() {
     sessionStorage.removeItem("puretech_unlocked");
+    if (appState?.settings?.vaultEnabled && typeof lockVaultInMemory === "function") {
+      lockVaultInMemory();
+      if (typeof getSafeUiBootMeta === "function") {
+        appState = getSafeUiBootMeta();
+      }
+      scrubLockedDomMetrics();
+      const vModal = document.getElementById("vaultUnlockModal");
+      const vErr = document.getElementById("vaultUnlockError");
+      const vInp = document.getElementById("vaultUnlockInput");
+      if (vErr) vErr.classList.add("hidden");
+      if (vInp) vInp.value = "";
+      if (vModal) openAccessibleModal(vModal, vInp);
+      showToast(tr('تم قفل ومسح ذاكرة الخزنة المشفرة', 'Encrypted vault locked', 'Bóveda cifrada bloqueada'), 'info');
+      return;
+    }
+
     scrubLockedDomMetrics();
     const lockScreen = document.getElementById("pinLockScreen");
     const errorMsg = document.getElementById("pinErrorMsg");
@@ -2989,6 +2616,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       } else if (action === "goal") {
         activateWorkspace("tab-personal");
         document.getElementById("btnOpenAddGoal")?.click();
+      } else if (action === "transfer") {
+        activateWorkspace("tab-personal");
+        window.openTransferModal?.();
       }
     });
   });
@@ -3564,11 +3194,36 @@ document.addEventListener("DOMContentLoaded", async () => {
       case "edit-cert":
         window.openEditCertModal?.(id);
         break;
+      case "collect-cert-yield":
+        window.collectCertificateYield?.(id);
+        break;
       case "redeem-cert":
-        window.redeemCertificate?.(id);
+        window.openRedeemCertModal?.(id);
         break;
       case "delete-cert":
         window.deleteCertificate?.(id);
+        break;
+      case "invoice-project":
+        if (typeof openFreelanceInvoiceModal === "function") openFreelanceInvoiceModal(id);
+        break;
+      case "edit-account":
+        window.openAccountModal?.(id);
+        break;
+      case "delete-account":
+        window.deleteWalletAccount?.(id);
+        break;
+      case "delete-transfer":
+        window.deleteAccountTransfer?.(id);
+        break;
+      case "run-template":
+        if (typeof executeQuickTemplate === "function") executeQuickTemplate(id);
+        break;
+      case "delete-template":
+        window.deleteQuickTemplate?.(id);
+        break;
+      case "alert-sync-fx":
+        closeAccessibleModal(document.getElementById("alertsModal"));
+        fetchLiveMarketRates(true);
         break;
       case "ics-cert": {
         const crt = (appState.certificates || []).find(x => x.id === id);
@@ -3707,6 +3362,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (rateInput) rateInput.value = "";
     document.getElementById("txConversionInfo")?.classList.add("hidden");
     document.getElementById("newPersonalCatBox")?.classList.add("hidden");
+    populateAccountSelect("txAccountSelect");
+    const tplWrap = document.getElementById("txSaveAsTemplateWrap");
+    const tplChk = document.getElementById("txSaveAsTemplateCheck");
+    if (tplWrap) tplWrap.classList.remove("hidden");
+    if (tplChk) tplChk.checked = false;
     openAccessibleModal(txModal, document.getElementById("txTitleInput"));
   }
 
@@ -3772,6 +3432,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     document.getElementById("txDateInput").value = item.date;
     document.getElementById("newPersonalCatBox")?.classList.add("hidden");
+    populateAccountSelect("txAccountSelect", item.accountId);
+    const tplWrap = document.getElementById("txSaveAsTemplateWrap");
+    const tplChk = document.getElementById("txSaveAsTemplateCheck");
+    if (tplWrap) tplWrap.classList.add("hidden");
+    if (tplChk) tplChk.checked = false;
     openAccessibleModal(txModal, document.getElementById("txTitleInput"));
   };
 
@@ -3838,6 +3503,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       finalBaseAmount = rBase(rawAmount * exchangeRate);
     }
 
+    const accountId = document.getElementById("txAccountSelect")?.value || undefined;
     if (editId) {
       const list = isIncome ? appState.personalIncomes : appState.personalObligations;
       const item = list.find(i => i.id === editId);
@@ -3849,6 +3515,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         item.currency = currency;
         item.foreignAmount = foreignAmount;
         item.exchangeRate = exchangeRate;
+        item.accountId = accountId;
       }
       showToast(tr('تم تعديل المعاملة بنجاح', 'Transaction updated', 'Transacción actualizada con éxito'));
     } else {
@@ -3860,7 +3527,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         category,
         currency,
         foreignAmount,
-        exchangeRate
+        exchangeRate,
+        accountId
       };
       if (isIncome) {
         appState.personalIncomes.unshift(item);
@@ -3871,6 +3539,18 @@ document.addEventListener("DOMContentLoaded", async () => {
       } else {
         appState.personalObligations.unshift(item);
         paginationState.obligationsPage = 1;
+      }
+      if (document.getElementById("txSaveAsTemplateCheck")?.checked) {
+        if (!Array.isArray(appState.quickTemplates)) appState.quickTemplates = [];
+        appState.quickTemplates.unshift({
+          id: generateUniqueId("tpl"),
+          kind: isIncome ? "income" : "expense",
+          title,
+          amount: rBase(rawAmount),
+          category,
+          currency: currCode === "USD" || currCode === "EUR" ? currCode : "BASE",
+          accountId
+        });
       }
       showToast(tr('تم تسجيل المعاملة بنجاح', 'Transaction saved', 'Transacción guardada con éxito'));
     }
@@ -3946,6 +3626,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const deductCheck = document.getElementById("assetDeductCashCheck");
     if (deductWrap) deductWrap.classList.remove("hidden");
     if (deductCheck) deductCheck.checked = false;
+    populateAccountSelect("assetAccountSelect");
     openAccessibleModal(assetModal, document.getElementById("assetNameInput"));
   });
 
@@ -4026,7 +3707,9 @@ document.addEventListener("DOMContentLoaded", async () => {
           category: "other",
           currency: appState.settings.currency,
           foreignAmount: null,
-          exchangeRate: 1
+          exchangeRate: 1,
+          accountId: document.getElementById("assetAccountSelect")?.value || undefined,
+          entryKind: "capital_transfer"
         });
       }
       showToast(tr('تم تسجيل الأصل وحساب صافي الثروة والعائد', 'Asset added & Net Worth recalculated', 'Activo registrado y patrimonio recalculado'));
@@ -4173,6 +3856,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       updateCreatorTxConversionPreview(false);
     }
     document.getElementById("creatorTxDateInput").value = tx.date;
+    populateAccountSelect("creatorTxAccountSelect", tx.accountId);
     openAccessibleModal(creatorTxModal, document.getElementById("creatorTxTitleInput"));
   };
 
@@ -4196,6 +3880,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (currSelect) currSelect.value = "BASE";
     document.getElementById("creatorConversionInfo")?.classList.add("hidden");
     document.getElementById("creatorTxDateInput").value = getLocalTodayStr();
+    populateAccountSelect("creatorTxAccountSelect");
     openAccessibleModal(creatorTxModal, document.getElementById("creatorTxTitleInput"));
   });
 
@@ -4236,6 +3921,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       finalBaseAmount = rBase(rawAmount * exchangeRate);
     }
 
+    const accountId = document.getElementById("creatorTxAccountSelect")?.value || undefined;
     if (editId) {
       const tx = appState.creatorTransactions.find(t => t.id === editId);
       if (tx) {
@@ -4249,6 +3935,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         tx.currency = currency;
         tx.foreignAmount = foreignAmount;
         tx.exchangeRate = exchangeRate;
+        tx.accountId = accountId;
       }
       showToast((i18n[lang] || i18n.en).creator_tx_updated || tr('تم تعديل المعاملة بنجاح', 'Transaction updated', 'Transacción actualizada con éxito'));
     } else {
@@ -4263,7 +3950,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         date,
         currency,
         foreignAmount,
-        exchangeRate
+        exchangeRate,
+        accountId
       };
       appState.creatorTransactions.unshift(tx);
       paginationState.creatorTxPage = 1;
@@ -4358,6 +4046,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       updateFlTxConversionPreview(false);
     }
     document.getElementById("flTxDateInput").value = tx.date;
+    populateAccountSelect("flTxAccountSelect", tx.accountId);
     openAccessibleModal(flTxModal, document.getElementById("flTxTitleInput"));
   };
 
@@ -4377,6 +4066,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (currSelect) currSelect.value = "BASE";
     document.getElementById("flConversionInfo")?.classList.add("hidden");
     document.getElementById("flTxDateInput").value = getLocalTodayStr();
+    populateAccountSelect("flTxAccountSelect");
     openAccessibleModal(flTxModal, document.getElementById("flTxTitleInput"));
   });
 
@@ -4416,6 +4106,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       finalBaseAmount = rBase(rawAmount * exchangeRate);
     }
 
+    const accountId = document.getElementById("flTxAccountSelect")?.value || undefined;
     if (editId) {
       const tx = appState.freelanceTransactions.find(t => t.id === editId);
       if (tx) {
@@ -4428,6 +4119,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         tx.currency = currency;
         tx.foreignAmount = foreignAmount;
         tx.exchangeRate = exchangeRate;
+        tx.accountId = accountId;
       }
       showToast((i18n[lang] || i18n.en).fl_tx_updated || tr('تم تعديل معاملة العمل الحر بنجاح', 'Freelance transaction updated', 'Transacción freelance actualizada con éxito'));
     } else {
@@ -4441,7 +4133,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         date,
         currency,
         foreignAmount,
-        exchangeRate
+        exchangeRate,
+        accountId
       };
       appState.freelanceTransactions.unshift(tx);
       paginationState.freelanceTxPage = 1;
@@ -4764,6 +4457,13 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // Debts & Installments Controllers
   const debtModal = document.getElementById("debtModal");
+  const syncDebtDirectionFields = () => {
+    const isOwedToMe = document.getElementById("debtDirectionSelect")?.value === "owed_to_me";
+    const wrap = document.getElementById("debtDoubtfulWrap");
+    if (wrap) wrap.classList.toggle("hidden", !isOwedToMe);
+  };
+  document.getElementById("debtDirectionSelect")?.addEventListener("change", syncDebtDirectionFields);
+
   document.getElementById("btnOpenAddDebt")?.addEventListener("click", () => {
     const dict = i18n[appState.settings.lang || "ar"] || i18n.en;
     const tEl = document.getElementById("debtModalTitle");
@@ -4776,6 +4476,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("debtPaidInput").value = "0";
     document.getElementById("debtTotalInstInput").value = "1";
     document.getElementById("debtPaidInstInput").value = "0";
+    const instDayEl = document.getElementById("debtInstallmentDayInput");
+    if (instDayEl) instDayEl.value = "";
+    const doubtfulEl = document.getElementById("debtDoubtfulCheck");
+    if (doubtfulEl) doubtfulEl.checked = false;
+    syncDebtDirectionFields();
     document.getElementById("debtDueDateInput").value = getLocalTodayStr();
     openAccessibleModal(debtModal, document.getElementById("debtTitleInput"));
   });
@@ -4794,6 +4499,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("debtPaidInput").value = d.paidAmount;
     document.getElementById("debtTotalInstInput").value = d.totalInstallments || 1;
     document.getElementById("debtPaidInstInput").value = d.paidInstallments || 0;
+    const instDayEl = document.getElementById("debtInstallmentDayInput");
+    if (instDayEl) instDayEl.value = d.installmentDay ? String(d.installmentDay) : "";
+    const doubtfulEl = document.getElementById("debtDoubtfulCheck");
+    if (doubtfulEl) doubtfulEl.checked = Boolean(d.doubtful);
+    syncDebtDirectionFields();
     document.getElementById("debtDueDateInput").value = d.dueDate || "";
     openAccessibleModal(debtModal, document.getElementById("debtTitleInput"));
   };
@@ -4816,11 +4526,12 @@ document.addEventListener("DOMContentLoaded", async () => {
       (dict.debt_pay_prompt_msg || "Also record this installment ({amt}) in your cash ledger so Net Worth stays balanced?").replace("{amt}", formattedAmt)
     );
 
+    const todayStr = getLocalTodayStr();
     d.paidAmount = Math.min(Number(d.totalAmount), rBase(Number(d.paidAmount) + oneInstallment));
     d.paidInstallments = Math.min(Number(d.totalInstallments || 1), Number(d.paidInstallments || 0) + 1);
+    d.lastInstallmentMonth = todayStr.slice(0, 7);
 
     if (shouldAlsoRecordCash) {
-      const todayStr = getLocalTodayStr();
       if (isOwedByMe) {
         appState.personalObligations.unshift({
           id: generateUniqueId("exp"),
@@ -4866,6 +4577,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     e.preventDefault();
     if (!appState.debts) appState.debts = [];
     const editId = document.getElementById("debtEditId").value;
+    const existingDebt = editId ? appState.debts.find(x => x.id === editId) : null;
+    const direction = document.getElementById("debtDirectionSelect").value;
     const title = document.getElementById("debtTitleInput").value.trim();
     const totalAmount = parseFloat(document.getElementById("debtTotalInput").value) || 0;
     if (!title || totalAmount <= 0) {
@@ -4875,16 +4588,21 @@ document.addEventListener("DOMContentLoaded", async () => {
     const paidAmount = Math.min(totalAmount, Math.max(0, parseFloat(document.getElementById("debtPaidInput").value) || 0));
     const totalInstallments = Math.max(1, parseInt(document.getElementById("debtTotalInstInput").value, 10) || 1);
     const paidInstallments = Math.min(totalInstallments, Math.max(0, parseInt(document.getElementById("debtPaidInstInput").value, 10) || 0));
+    const rawInstDay = parseInt(document.getElementById("debtInstallmentDayInput")?.value || "", 10);
+    const installmentDay = (!isNaN(rawInstDay) && rawInstDay >= 1 && rawInstDay <= 31) ? rawInstDay : undefined;
     const item = {
       id: editId || generateUniqueId("dbt"),
-      direction: document.getElementById("debtDirectionSelect").value,
+      direction,
       title,
       party: document.getElementById("debtPartyInput").value.trim(),
       totalAmount,
       paidAmount,
       totalInstallments,
       paidInstallments,
-      dueDate: document.getElementById("debtDueDateInput").value
+      installmentDay,
+      lastInstallmentMonth: existingDebt?.lastInstallmentMonth || "",
+      dueDate: document.getElementById("debtDueDateInput").value,
+      doubtful: direction === "owed_to_me" ? Boolean(document.getElementById("debtDoubtfulCheck")?.checked) : false
     };
     if (editId) {
       const idx = appState.debts.findIndex(x => x.id === editId);
@@ -5121,6 +4839,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const rem = Math.max(0, Number(prj.agreedAmount) - collected);
     document.getElementById("pmtProjectSummary").textContent = `${prj.title} — ${tr('المتبقي:', 'Remaining:', 'Restante:')} ${rem.toLocaleString("en-US", {maximumFractionDigits: 2})} ${prj.currency}`;
     document.getElementById("pmtRatePreview")?.classList.add("hidden");
+    populateAccountSelect("pmtAccountSelect");
     openAccessibleModal(pmtModal, document.getElementById("pmtAmountInput"));
   };
 
@@ -5151,7 +4870,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       exchangeRate: recRate,
       agreedEquivalent: agreedEq,
       date: document.getElementById("pmtDateInput").value,
-      note: document.getElementById("pmtNoteInput").value.trim()
+      note: document.getElementById("pmtNoteInput").value.trim(),
+      accountId: document.getElementById("pmtAccountSelect")?.value || undefined
     });
     await persistState();
     trackOperationAndRemind();
@@ -5890,7 +5610,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!layer || !tooltip || !suite) return false;
 
     const lockScreen = document.getElementById("pinLockScreen");
-    if (lockScreen && !lockScreen.classList.contains("hidden")) return false;
+    const vaultScreen = document.getElementById("vaultUnlockModal");
+    if ((lockScreen && !lockScreen.classList.contains("hidden")) || (vaultScreen && !vaultScreen.classList.contains("hidden"))) return false;
 
     const otherOpenDialogs = [...(document.querySelectorAll?.('[role="dialog"]:not(.hidden)') || [])]
       .filter((el) => el.id !== "tourTooltip");
@@ -6151,20 +5872,132 @@ document.addEventListener("DOMContentLoaded", async () => {
     certRateTypeSel.value = existing ? (existing.rateType || "fixed") : "fixed";
     document.getElementById("certFixedRateInput").value = existing ? (existing.fixedRate ?? 17) : "17";
     renderCertYearInputs(existing && Array.isArray(existing.yearlyRates) && existing.yearlyRates.length > 0 ? existing.yearlyRates : [19, 17, 15]);
+    populateAccountSelect("certAccountSelect", existing?.accountId || "");
+    const deductWrap = document.getElementById("certDeductCashWrap");
+    const deductCheck = document.getElementById("certDeductCashCheck");
+    if (deductWrap) deductWrap.classList.toggle("hidden", Boolean(existing));
+    if (deductCheck) deductCheck.checked = false;
     syncCertRateBoxes();
     openAccessibleModal(certModal, document.getElementById("certBankInput"));
   };
 
   window.openEditCertModal = (id) => window.openCertModal(id);
 
-  window.redeemCertificate = async function(id) {
+  function resolveBaseAmountForCert(amtForeignOrBase, certCurr) {
+    const baseCurr = appState?.settings?.currency || "EGP";
+    const rBase = (v) => (typeof roundCurrency === "function" ? roundCurrency(v, baseCurr) : Number(Number(v || 0).toFixed(2)));
+    let fxMultiplier = 1;
+    if (certCurr && certCurr !== baseCurr) {
+      if (certCurr === "USD") fxMultiplier = Number(appState.rates?.usd) || 1;
+      else if (certCurr === "EUR") fxMultiplier = Number(appState.rates?.eur) || 1;
+    }
+    return {
+      baseAmount: rBase(Number(amtForeignOrBase || 0) * fxMultiplier),
+      fxRate: fxMultiplier,
+      isForeign: Boolean(certCurr && certCurr !== baseCurr)
+    };
+  }
+
+  window.collectCertificateYield = async function(id) {
+    const crt = (appState.certificates || []).find(c => c.id === id);
+    if (!crt || crt.status === "redeemed") return;
+    const todayStr = getLocalTodayStr();
+    const m = typeof getCertificateMetrics === "function" ? getCertificateMetrics(crt, todayStr) : null;
+    if (!m) return;
+    const baseCurr = appState?.settings?.currency || "EGP";
+    const cCurr = crt.currency || baseCurr;
+    const couponAmtCurr = typeof getCertPayoutAmount === "function"
+      ? getCertPayoutAmount(crt, m, baseCurr)
+      : m.monthlyYield;
+    if (couponAmtCurr <= 0) return;
+
+    const conv = resolveBaseAmountForCert(couponAmtCurr, cCurr);
+    const label = crt.name ? `${crt.bankName} — ${crt.name}` : crt.bankName;
+    appState.personalIncomes.unshift({
+      id: generateUniqueId("inc"),
+      title: `${tr('عائد شهادة:', 'Certificate Yield:', 'Rendimiento Certificado:')} ${label}`,
+      category: "returns",
+      amount: conv.baseAmount,
+      date: todayStr,
+      currency: cCurr,
+      foreignAmount: conv.isForeign ? couponAmtCurr : undefined,
+      exchangeRate: conv.isForeign ? conv.fxRate : 1,
+      accountId: crt.accountId || undefined,
+      linkedCertId: crt.id
+    });
+    const rCert = (v) => (typeof roundCurrency === "function" ? roundCurrency(v, cCurr) : Number(Number(v || 0).toFixed(2)));
+    crt.collectedYieldTotal = rCert(Number(crt.collectedYieldTotal || 0) + couponAmtCurr);
+    crt.lastYieldCollectedDate = todayStr;
+    await persistState();
+    trackOperationAndRemind();
+    renderAll();
+    showToast(`${tr('تم تحصيل عائد الشهادة وإضافته للدخل:', 'Yield collected to Income:', 'Rendimiento cobrado:')} +${formatMoney(conv.baseAmount)}`);
+  };
+
+  let pendingRedeemCertId = "";
+  const certRedeemModal = document.getElementById("certRedeemModal");
+
+  window.openRedeemCertModal = function(id) {
+    const crt = (appState.certificates || []).find(c => c.id === id);
+    if (!crt) return;
+    if (!certRedeemModal) {
+      window.redeemCertificate(id, false);
+      return;
+    }
+    pendingRedeemCertId = crt.id;
+    const sumEl = document.getElementById("certRedeemSummary");
+    const cCurr = crt.currency || appState?.settings?.currency || "EGP";
+    if (sumEl) {
+      sumEl.textContent = `${crt.bankName}${crt.name ? ` — ${crt.name}` : ""} · ${formatForeignMoney(crt.principal, cCurr, true)}`;
+    }
+    populateAccountSelect("certRedeemAccountSelect", crt.accountId || "");
+    openAccessibleModal(certRedeemModal, document.getElementById("btnRedeemWithCash"));
+  };
+
+  window.redeemCertificate = async function(id, alsoReturnToCash = false, targetAccountId = "") {
     const crt = (appState.certificates || []).find(c => c.id === id);
     if (!crt) return;
     crt.status = "redeemed";
+    if (alsoReturnToCash) {
+      const todayStr = getLocalTodayStr();
+      const cCurr = crt.currency || appState?.settings?.currency || "EGP";
+      const conv = resolveBaseAmountForCert(crt.principal, cCurr);
+      const label = crt.name ? `${crt.bankName} — ${crt.name}` : crt.bankName;
+      appState.personalIncomes.unshift({
+        id: generateUniqueId("inc"),
+        title: `${tr('استرداد أصل شهادة:', 'Certificate Redeemed:', 'Capital Certificado:')} ${label}`,
+        category: "returns",
+        amount: conv.baseAmount,
+        date: todayStr,
+        currency: cCurr,
+        foreignAmount: conv.isForeign ? Number(crt.principal) : undefined,
+        exchangeRate: conv.isForeign ? conv.fxRate : 1,
+        accountId: targetAccountId || crt.accountId || undefined,
+        linkedCertId: crt.id,
+        entryKind: "capital_transfer"
+      });
+    }
     await persistState();
     renderAll();
-    showToast(tr('تم تسجيل فك الشهادة البنكية بنجاح', 'Certificate marked as redeemed', 'Certificado marcado como cobrado'));
+    showToast(alsoReturnToCash
+      ? tr('تم فك الشهادة وإرجاع أصل المبلغ إلى السيولة (قيد متوازن)', 'Certificate redeemed & principal returned to cash', 'Certificado cobrado y capital devuelto')
+      : tr('تم تسجيل فك الشهادة البنكية بنجاح', 'Certificate marked as redeemed', 'Certificado marcado como cobrado'));
   };
+
+  document.getElementById("btnRedeemWithCash")?.addEventListener("click", async () => {
+    const id = pendingRedeemCertId;
+    const accId = document.getElementById("certRedeemAccountSelect")?.value || "";
+    closeAccessibleModal(certRedeemModal);
+    pendingRedeemCertId = "";
+    if (id) await window.redeemCertificate(id, true, accId);
+  });
+
+  document.getElementById("btnRedeemStatusOnly")?.addEventListener("click", async () => {
+    const id = pendingRedeemCertId;
+    closeAccessibleModal(certRedeemModal);
+    pendingRedeemCertId = "";
+    if (id) await window.redeemCertificate(id, false);
+  });
 
   window.deleteCertificate = async function(id) {
     const ok = await requestConfirmation(
@@ -6212,6 +6045,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     e.preventDefault();
     if (!appState.certificates) appState.certificates = [];
     const editId = document.getElementById("certEditId").value;
+    const existingCert = editId ? appState.certificates.find(c => c.id === editId) : null;
     const bankName = document.getElementById("certBankInput").value.trim();
     const name = document.getElementById("certNameInput").value.trim();
     const principal = parseFloat(document.getElementById("certPrincipalInput").value) || 0;
@@ -6223,6 +6057,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const rateType = certRateTypeSel.value === "tiered" ? "tiered" : "fixed";
     const fixedRate = Math.max(0, Math.min(100, parseFloat(document.getElementById("certFixedRateInput").value) || 0));
     const yearlyRates = rateType === "tiered" ? readCertYearlyRates() : [fixedRate];
+    const accountId = document.getElementById("certAccountSelect")?.value || undefined;
 
     if (!bankName || principal <= 0 || !startDate || !maturityDate || maturityDate < startDate) {
       showToast(tr('يرجى التحقق من اسم البنك والمبلغ المودع وتاريخ الربط والفك', 'Check bank name, principal > 0, and maturity >= start date', 'Verifica banco, capital y fechas'), 'error');
@@ -6241,18 +6076,37 @@ document.addEventListener("DOMContentLoaded", async () => {
       startDate,
       maturityDate,
       payoutFreq,
-      status: "active"
+      status: existingCert ? (existingCert.status || "active") : "active",
+      accountId,
+      collectedYieldTotal: existingCert ? Number(existingCert.collectedYieldTotal || 0) : 0,
+      lastYieldCollectedDate: existingCert ? (existingCert.lastYieldCollectedDate || "") : ""
     };
 
     if (editId) {
       const idx = appState.certificates.findIndex(c => c.id === editId);
-      if (idx !== -1) {
-        item.status = appState.certificates[idx].status || "active";
-        appState.certificates[idx] = item;
-      }
+      if (idx !== -1) appState.certificates[idx] = item;
       showToast(tr('تم تعديل الشهادة البنكية بنجاح', 'Certificate updated', 'Certificado actualizado'));
     } else {
       appState.certificates.unshift(item);
+      const shouldDeduct = Boolean(document.getElementById("certDeductCashCheck")?.checked);
+      if (shouldDeduct) {
+        const conv = resolveBaseAmountForCert(principal, currency);
+        if (conv.baseAmount > 0) {
+          appState.personalObligations.unshift({
+            id: generateUniqueId("exp"),
+            title: `${tr('ربط شهادة بنكية:', 'Bank Certificate Funded:', 'Certificado Bancario:')} ${name || bankName}`,
+            amount: conv.baseAmount,
+            date: startDate || getLocalTodayStr(),
+            category: "other",
+            currency,
+            foreignAmount: conv.isForeign ? principal : undefined,
+            exchangeRate: conv.isForeign ? conv.fxRate : 1,
+            accountId,
+            linkedCertId: item.id,
+            entryKind: "capital_transfer"
+          });
+        }
+      }
       showToast(tr('تم تسجيل الشهادة البنكية وإضافتها لأصولك', 'Bank certificate added to Assets', 'Certificado agregado a Activos'));
     }
 
@@ -6261,23 +6115,240 @@ document.addEventListener("DOMContentLoaded", async () => {
     closeAccessibleModal(certModal);
     renderAll();
   });
+
+  // ========================================================================
+  // 18. MULTI-WALLET ACCOUNTS, TRANSFERS, QUICK TEMPLATES & INVOICE PDF
+  // ========================================================================
+  const accountModal = document.getElementById("accountModal");
+  window.openAccountModal = function(editId = "") {
+    const existing = editId ? (appState.accounts || []).find(a => a.id === editId) : null;
+    const dict = i18n[appState?.settings?.lang || "ar"] || i18n.en;
+    const tEl = document.getElementById("accountModalTitle");
+    if (tEl) {
+      tEl.textContent = existing
+        ? (dict.modal_account_edit || tr('تعديل حساب السيولة', 'Edit Account', 'Editar Cuenta'))
+        : (dict.modal_account_title || tr('إضافة حساب / محفظة جديدة', 'Add Cash Account', 'Nueva Cuenta'));
+    }
+    document.getElementById("accountEditId").value = existing ? existing.id : "";
+    document.getElementById("accountNameInput").value = existing ? (existing.name || "") : "";
+    document.getElementById("accountTypeSelect").value = existing ? (existing.type || "bank") : "bank";
+    openAccessibleModal(accountModal, document.getElementById("accountNameInput"));
+  };
+
+  document.getElementById("btnOpenAddAccount")?.addEventListener("click", () => window.openAccountModal(""));
+
+  document.getElementById("accountForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!Array.isArray(appState.accounts)) appState.accounts = [];
+    const editId = document.getElementById("accountEditId").value;
+    const name = document.getElementById("accountNameInput").value.trim();
+    const type = document.getElementById("accountTypeSelect").value || "other";
+    if (!name) return;
+
+    if (editId) {
+      const acc = appState.accounts.find(a => a.id === editId);
+      if (acc) {
+        acc.name = name;
+        acc.type = type;
+      }
+    } else {
+      appState.accounts.push({ id: generateUniqueId("acc"), name, type, archived: false });
+    }
+    await persistState();
+    closeAccessibleModal(accountModal);
+    renderAll();
+    showToast(tr('تم حفظ حساب السيولة بنجاح', 'Account saved', 'Cuenta guardada'));
+  });
+
+  window.deleteWalletAccount = async function(id) {
+    const active = (appState.accounts || []).filter(a => !a.archived);
+    if (active.length <= 1 || id === "acc-cash") {
+      showToast(tr('لا يمكن حذف الحساب الأساسي أو الحساب الوحيد', 'Cannot delete primary or sole account', 'No se puede eliminar la cuenta principal'), 'error');
+      return;
+    }
+    const ok = await requestConfirmation(
+      tr('حذف حساب السيولة', 'Delete Account', 'Eliminar Cuenta'),
+      tr('سيتم نقل رصيد ومعاملات هذا الحساب تلقائياً إلى الحساب الأساسي لحفظ توازن السيولة. هل تريد المتابعة؟', 'Transactions under this account will safely reassign to your primary Cash account to preserve totals. Continue?', 'Las transacciones pasarán a la cuenta principal. ¿Continuar?')
+    );
+    if (!ok) return;
+    const fallbackId = active.find(a => a.id !== id)?.id || "acc-cash";
+    [
+      ...(appState.personalIncomes || []),
+      ...(appState.personalObligations || []),
+      ...(appState.creatorTransactions || []),
+      ...(appState.freelanceTransactions || []),
+      ...(appState.certificates || []),
+      ...(appState.quickTemplates || [])
+    ].forEach((rec) => {
+      if (rec.accountId === id) rec.accountId = fallbackId;
+    });
+    (appState.freelanceProjects || []).forEach(p => (p.payments || []).forEach(pmt => {
+      if (pmt.accountId === id) pmt.accountId = fallbackId;
+    }));
+    appState.accountTransfers = (appState.accountTransfers || []).filter(t => t.fromAccountId !== id && t.toAccountId !== id);
+    appState.accounts = appState.accounts.filter(a => a.id !== id);
+    await persistState();
+    renderAll();
+    showToast(tr('تم حذف الحساب وتوحيد الرصيد بالأساسي', 'Account removed safely', 'Cuenta eliminada'));
+  };
+
+  const transferModal = document.getElementById("transferModal");
+  window.openTransferModal = function() {
+    const accounts = (appState.accounts || []).filter(a => !a.archived);
+    if (accounts.length < 2) {
+      showToast(tr('أضف حساباً ثانياً أولاً للتحويل بينهما', 'Add a second account first to transfer between wallets', 'Agrega otra cuenta primero'), 'info');
+      return;
+    }
+    populateAccountSelect("transferFromSelect", accounts[0].id);
+    populateAccountSelect("transferToSelect", accounts[1].id);
+    document.getElementById("transferAmountInput").value = "";
+    document.getElementById("transferDateInput").value = getLocalTodayStr();
+    document.getElementById("transferNoteInput").value = "";
+    openAccessibleModal(transferModal, document.getElementById("transferAmountInput"));
+  };
+
+  document.getElementById("btnOpenTransferModal")?.addEventListener("click", () => window.openTransferModal());
+
+  document.getElementById("transferForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fromId = document.getElementById("transferFromSelect").value;
+    const toId = document.getElementById("transferToSelect").value;
+    const rawAmt = parseFloat(document.getElementById("transferAmountInput").value) || 0;
+    const date = document.getElementById("transferDateInput").value || getLocalTodayStr();
+    const note = document.getElementById("transferNoteInput").value.trim();
+
+    if (!fromId || !toId || fromId === toId || rawAmt <= 0) {
+      showToast(tr('اختر حسابين مختلفين ومبلغاً أكبر من الصفر', 'Select two distinct accounts and amount > 0', 'Elige dos cuentas distintas y monto > 0'), 'error');
+      return;
+    }
+    const baseCurr = appState?.settings?.currency || "EGP";
+    const amount = typeof roundCurrency === "function" ? roundCurrency(rawAmt, baseCurr) : rawAmt;
+    if (!Array.isArray(appState.accountTransfers)) appState.accountTransfers = [];
+    appState.accountTransfers.unshift({
+      id: generateUniqueId("trf"),
+      fromAccountId: fromId,
+      toAccountId: toId,
+      amount,
+      date,
+      note
+    });
+    await persistState();
+    closeAccessibleModal(transferModal);
+    renderAll();
+    showToast(tr('تم التحويل الداخلي بين الحسابات دون التأثير على الدخل أو المصروفات', 'Internal transfer recorded cleanly', 'Transferencia interna registrada'));
+  });
+
+  window.deleteAccountTransfer = async function(id) {
+    appState.accountTransfers = (appState.accountTransfers || []).filter(t => t.id !== id);
+    await persistState();
+    renderAll();
+    showToast(tr('تم إلغاء سجل التحويل', 'Transfer removed', 'Transferencia eliminada'));
+  };
+
+  // Quick Recurring Templates Modal & Delete
+  const templateModal = document.getElementById("templateModal");
+  document.getElementById("btnOpenAddTemplate")?.addEventListener("click", () => {
+    document.getElementById("tplKindSelect").value = "expense";
+    document.getElementById("tplTitleInput").value = "";
+    document.getElementById("tplAmountInput").value = "";
+    const baseOpt = document.getElementById("tplCurrencyBaseOpt");
+    if (baseOpt) baseOpt.textContent = `${appState.settings.currency} (${tr('الأساسية', 'Base', 'Base')})`;
+    document.getElementById("tplCurrencySelect").value = "BASE";
+    populateAccountSelect("tplAccountSelect");
+    openAccessibleModal(templateModal, document.getElementById("tplTitleInput"));
+  });
+
+  document.getElementById("templateForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const kind = document.getElementById("tplKindSelect").value === "income" ? "income" : "expense";
+    const title = document.getElementById("tplTitleInput").value.trim();
+    const amount = parseFloat(document.getElementById("tplAmountInput").value) || 0;
+    const currency = document.getElementById("tplCurrencySelect").value || "BASE";
+    const accountId = document.getElementById("tplAccountSelect").value || undefined;
+    if (!title || amount <= 0) {
+      showToast(tr('أدخل اسم القالب ومبلغاً أكبر من الصفر', 'Enter template name and amount > 0', 'Ingresa nombre y monto > 0'), 'error');
+      return;
+    }
+    if (!Array.isArray(appState.quickTemplates)) appState.quickTemplates = [];
+    appState.quickTemplates.unshift({
+      id: generateUniqueId("tpl"),
+      kind,
+      title,
+      amount,
+      category: kind === "income" ? "salary" : "bills",
+      currency,
+      accountId
+    });
+    await persistState();
+    closeAccessibleModal(templateModal);
+    renderAll();
+    showToast(tr('تم حفظ القالب السريع', 'Quick template saved', 'Plantilla rápida guardada'));
+  });
+
+  window.deleteQuickTemplate = async function(id) {
+    appState.quickTemplates = (appState.quickTemplates || []).filter(t => t.id !== id);
+    await persistState();
+    renderAll();
+    showToast(tr('تم حذف القالب', 'Template removed', 'Plantilla eliminada'));
+  };
+
+  // Standalone Freelance Invoice PDF Form
+  document.getElementById("invoiceForm")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (typeof printFreelanceClientInvoice === "function") {
+      printFreelanceClientInvoice();
+    }
+  });
 });
 
-// Register PWA Service Worker & Notify User When Updated Version Activates
+// Register PWA Service Worker & Provide Interactive One-Click Update Prompt
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    let refreshing = false;
-    navigator.serviceWorker.addEventListener?.("controllerchange", () => {
-      if (refreshing) return;
-      refreshing = true;
-      const dict = (typeof i18n !== "undefined" && i18n[appState?.settings?.lang || "ar"]) || {};
-      if (typeof showToast === "function") {
+    const showUpdatePrompt = (waitingWorker = null) => {
+      const banner = document.getElementById("pwaUpdateBanner");
+      const reloadBtn = document.getElementById("btnPwaReloadNow");
+      const dismissBtn = document.getElementById("btnPwaDismissBanner");
+      if (banner) {
+        banner.classList.remove("hidden");
+        if (reloadBtn) {
+          reloadBtn.onclick = () => {
+            if (waitingWorker) {
+              try { waitingWorker.postMessage({ type: "SKIP_WAITING" }); } catch (_) {}
+            }
+            window.location.reload();
+          };
+        }
+        if (dismissBtn) {
+          dismissBtn.onclick = () => banner.classList.add("hidden");
+        }
+      } else if (typeof showToast === "function") {
+        const dict = (typeof i18n !== "undefined" && i18n[appState?.settings?.lang || "ar"]) || {};
         showToast(dict.pwa_update_toast || "New app update installed! Refresh to apply.", "info");
       }
+    };
+
+    let controllerNotified = false;
+    navigator.serviceWorker.addEventListener?.("controllerchange", () => {
+      if (controllerNotified) return;
+      controllerNotified = true;
+      showUpdatePrompt(null);
     });
+
     navigator.serviceWorker.register("./sw.js")
       .then((reg) => {
         console.log("[PWA] Service Worker registered in scope:", reg.scope);
+        if (reg.waiting && navigator.serviceWorker.controller) {
+          showUpdatePrompt(reg.waiting);
+        }
+        reg.addEventListener?.("updatefound", () => {
+          const newWorker = reg.installing;
+          if (!newWorker) return;
+          newWorker.addEventListener?.("statechange", () => {
+            if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
+              showUpdatePrompt(newWorker);
+            }
+          });
+        });
       })
       .catch((err) => {
         console.warn("[PWA] Service Worker registration skipped:", err);

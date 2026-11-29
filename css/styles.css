@@ -602,11 +602,21 @@ html.light-theme .atlas-hero {
 /* ==========================================================================
    Print / Formal PDF Statement Styling
    ========================================================================== */
-#printStatementMasthead {
+#printStatementMasthead,
+#printInvoiceSheet {
   display: none;
 }
 
 @media print {
+  body.printing-invoice #printStatementMasthead,
+  body.printing-invoice .tab-content,
+  body.printing-invoice #mainWorkspace > *:not(#printInvoiceSheet) {
+    display: none !important;
+  }
+
+  body.printing-invoice #printInvoiceSheet {
+    display: block !important;
+  }
   @page {
     size: A4;
     margin: 14mm;

@@ -3,32 +3,51 @@
  * Ensures 100% offline access by pre-caching core assets and third-party CDNs from first install
  */
 
-const CACHE_NAME = "puretech-wallet-cache-v32";
+const CACHE_NAME = "puretech-wallet-cache-v33";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
   "./manifest.json",
   "./apple-touch-icon.png",
   "./apple-touch-icon-precomposed.png",
+  "./css/tailwind.built.css",
   "./css/styles.css",
+  "./vendor/chart.umd.js",
+  "./vendor/fontawesome/css/all.min.css",
+  "./vendor/fontawesome/webfonts/fa-brands-400.woff2",
+  "./vendor/fontawesome/webfonts/fa-regular-400.woff2",
+  "./vendor/fontawesome/webfonts/fa-solid-900.woff2",
+  "./vendor/fontawesome/webfonts/fa-v4compatibility.woff2",
+  "./js/boot-theme.js",
   "./js/i18n.js",
   "./js/db.js",
+  "./js/modules/finance-math.js",
+  "./js/modules/alerts-certs.js",
+  "./js/modules/templates-pdf.js",
   "./js/app.js",
   "./icons/apple-touch-icon.png",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/icon-192.svg",
-  "./icons/icon-512.svg"
+  "./icons/icon-512.svg",
+  "./icons/icon-192-maskable.png",
+  "./icons/icon-512-maskable.png",
+  "./icons/icon-192-maskable.svg",
+  "./icons/icon-512-maskable.svg"
 ];
 
 const CDN_ASSETS = [
-  "https://cdn.tailwindcss.com",
-  "https://cdn.jsdelivr.net/npm/chart.js@4.4.1",
-  "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css",
   "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fira+Code:wght@400;500;600;700&family=Readex+Pro:wght@300;400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
 ];
 
-// Install Event - Pre-cache core local files & best-effort pre-cache CDN libraries
+// Allow client update banner to immediately activate a waiting service worker
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
+});
+
+// Install Event - Pre-cache core local files & best-effort pre-cache Google Fonts
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {

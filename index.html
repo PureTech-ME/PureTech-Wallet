@@ -7,31 +7,10 @@
   <meta name="description" content="PureTech Wallet — Offline Sovereign Wealth & Tri-Pillar Financial Ledger" />
   <meta id="metaThemeColor" name="theme-color" content="#071316" />
 
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://open.er-api.com https://cdn.jsdelivr.net https://api.gold-api.com; object-src 'none'; base-uri 'self'; form-action 'self';" />
+
   <!-- Instant Language & Theme Detection before first paint -->
-  <script>
-    (function () {
-      try {
-        var raw = localStorage.getItem('puretech_wallet_settings_v1') || localStorage.getItem('puretech_wallet_state_v1');
-        var saved = raw ? JSON.parse(raw) : null;
-        var s = (saved && saved.settings) ? saved.settings : saved;
-        if (s && s.lang && ['ar', 'en', 'es'].indexOf(s.lang) !== -1) {
-          document.documentElement.lang = s.lang;
-          document.documentElement.dir = s.lang === 'ar' ? 'rtl' : 'ltr';
-        } else {
-          var nav = (navigator.language || 'en').toLowerCase();
-          var d = nav.startsWith('ar') ? 'ar' : (nav.startsWith('es') ? 'es' : 'en');
-          document.documentElement.lang = d;
-          document.documentElement.dir = d === 'ar' ? 'rtl' : 'ltr';
-        }
-        if (s && s.theme === 'light') {
-          document.documentElement.classList.remove('dark');
-          document.documentElement.classList.add('light-theme');
-          var meta = document.getElementById('metaThemeColor');
-          if (meta) meta.setAttribute('content', '#F4F8F7');
-        }
-      } catch (e) {}
-    })();
-  </script>
+  <script src="js/boot-theme.js"></script>
 
   <!-- PWA Manifest & Icons -->
   <link rel="manifest" href="./manifest.json" />
@@ -49,52 +28,14 @@
     rel="stylesheet"
   />
 
-  <!-- FontAwesome Icons -->
-  <link
-    rel="stylesheet"
-    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
-  />
+  <!-- FontAwesome Icons (Vendored Locally for Offline & CSP) -->
+  <link rel="stylesheet" href="./vendor/fontawesome/css/all.min.css" />
 
-  <!-- Tailwind CSS with Atlas Oasis Token Mapping -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          colors: {
-            canvas: 'rgb(var(--rgb-bg) / <alpha-value>)',
-            surface: 'rgb(var(--rgb-card) / <alpha-value>)',
-            well: 'rgb(var(--rgb-muted) / <alpha-value>)',
-            hairline: 'rgb(var(--rgb-border) / <alpha-value>)',
-            ink: 'rgb(var(--rgb-fg) / <alpha-value>)',
-            subink: 'rgb(var(--rgb-muted-fg) / <alpha-value>)',
-            brand: {
-              50: 'rgb(var(--rgb-brand-50) / <alpha-value>)',
-              100: 'rgb(var(--rgb-brand-100) / <alpha-value>)',
-              400: 'rgb(var(--rgb-brand-400) / <alpha-value>)',
-              500: 'rgb(var(--rgb-brand-500) / <alpha-value>)',
-              600: 'rgb(var(--rgb-brand-600) / <alpha-value>)',
-              700: 'rgb(var(--rgb-brand-700) / <alpha-value>)',
-              900: 'rgb(var(--rgb-brand-900) / <alpha-value>)'
-            },
-            copper: {
-              400: 'rgb(var(--rgb-copper-400) / <alpha-value>)',
-              500: 'rgb(var(--rgb-copper-500) / <alpha-value>)',
-              600: 'rgb(var(--rgb-copper-600) / <alpha-value>)'
-            },
-            ocean: {
-              400: 'rgb(var(--rgb-ocean-400) / <alpha-value>)',
-              500: 'rgb(var(--rgb-ocean-500) / <alpha-value>)'
-            }
-          }
-        }
-      }
-    };
-  </script>
+  <!-- Precompiled Tailwind CSS with Atlas Oasis Token Mapping -->
+  <link rel="stylesheet" href="./css/tailwind.built.css" />
 
-  <!-- Chart.js -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>
+  <!-- Chart.js (Vendored Locally for Offline & CSP) -->
+  <script src="./vendor/chart.umd.js"></script>
 
   <!-- Custom Atlas Oasis Styles -->
   <link rel="stylesheet" href="css/styles.css" />
@@ -302,8 +243,25 @@
     </div>
   </header>
 
+  <!-- Interactive PWA Update Prompt Banner -->
+  <div id="pwaUpdateBanner" class="hidden max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 no-print">
+    <div class="atlas-card bg-ocean-soft px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2 font-bold text-ink">
+        <i class="fa-solid fa-sparkles text-ocean" aria-hidden="true"></i>
+        <span data-i18n="pwa_update_banner_text">يتوفر إصدار محدث من المحفظة وجاهز للتشغيل الآن!</span>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" id="btnPwaReloadNow" class="px-3.5 py-1.5 rounded-lg atlas-btn-accent text-xs font-bold" data-i18n="btn_pwa_reload_now">تحديث وإعادة تحميل الآن</button>
+        <button type="button" id="btnPwaDismissBanner" class="px-2.5 py-1.5 rounded-lg bg-surface border border-hairline text-subink hover:text-ink text-xs font-semibold" data-i18n="btn_cancel">لاحقاً</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Main Workspace Area -->
   <main id="mainWorkspace" class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 sm:pb-10 space-y-6">
+
+    <!-- Standalone Freelance Client Invoice Print Sheet (Only shown when printing invoice) -->
+    <div id="printInvoiceSheet"></div>
 
     <!-- Formal Print / PDF Statement Masthead -->
     <div id="printStatementMasthead">
@@ -359,7 +317,7 @@
           <p class="text-xs text-subink mt-0.5" data-i18n="payday_banner_desc">هل استلمت راتب هذا الشهر بالفعل؟ يمكنك تسجيله الآن أو تأجيل التذكير.</p>
         </div>
       </div>
-      <div class="flex flex-wrap items-center gap-2 shrink-0">
+      <div class="flex flex-wrap items-center gap-2 max-w-full">
         <button type="button" id="btnSalaryLogNow" class="px-3.5 py-2 rounded-xl atlas-btn-accent text-xs font-bold inline-flex items-center gap-1.5">
           <i class="fa-solid fa-plus" aria-hidden="true"></i>
           <span data-i18n="btn_salary_received">نعم، سجّل الراتب</span>
@@ -467,7 +425,7 @@
           </div>
 
           <!-- Instant Human-Friendly Primary Actions (Never get lost) -->
-          <div class="flex flex-wrap items-center gap-2.5 shrink-0 no-print">
+          <div class="flex flex-wrap items-center gap-2.5 max-w-full no-print">
             <button
               type="button"
               data-quick-action="income"
@@ -503,7 +461,13 @@
               <span data-i18n="kpi_liquidity">السيولة النقدية المتبقية</span>
             </div>
             <p id="kpiLiquidity" class="font-mono text-xl sm:text-2xl font-bold text-positive mt-1.5 blur-sensitive num-tabular">0.00</p>
-            <span class="text-[11px] text-subink mt-1 block truncate" data-i18n="kpi_liquidity_sub">المصادر - الالتزامات الشهرية</span>
+            <div class="text-[11px] text-subink mt-1 flex flex-wrap items-center gap-1.5">
+              <span data-i18n="kpi_free_cash_label">حرة متاحة:</span>
+              <strong id="kpiFreeLiquidity" class="font-mono text-positive blur-sensitive num-tabular">0.00</strong>
+              <span class="text-hairline" aria-hidden="true">·</span>
+              <span data-i18n="goals_earmarked_label">للأهداف:</span>
+              <strong id="kpiEarmarkedGoals" class="font-mono text-brand-400 blur-sensitive num-tabular">0.00</strong>
+            </div>
           </div>
 
           <div class="sm:px-6 pt-4 sm:pt-0 min-w-0">
@@ -699,6 +663,21 @@
         </div>
       </div>
 
+      <!-- Quick Recurring Templates Strip (1-Tap Logging) -->
+      <div id="quickTemplatesSection" class="atlas-card px-5 py-4 space-y-3 no-print">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 text-xs font-bold text-ink">
+            <i class="fa-solid fa-bolt text-copper" aria-hidden="true"></i>
+            <span data-i18n="tpl_section_title">قوالب المعاملات السريعة</span>
+          </div>
+          <button type="button" id="btnOpenAddTemplate" class="px-3 py-1.5 rounded-lg bg-well hover:border-[var(--color-border-strong)] border border-hairline text-xs font-bold text-ink inline-flex items-center gap-1.5 transition-colors">
+            <i class="fa-solid fa-plus text-[10px]" aria-hidden="true"></i>
+            <span data-i18n="btn_add_template">قالب جديد</span>
+          </button>
+        </div>
+        <div id="quickTemplatesList" class="flex flex-wrap items-center gap-2"></div>
+      </div>
+
       <!-- Incomes vs Obligations Dual Columns -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div class="atlas-card overflow-hidden flex flex-col">
@@ -833,6 +812,42 @@
         </div>
       </details>
 
+      <!-- Multi-Wallet Accounts & Internal Transfers -->
+      <div id="accountsStripSection" class="atlas-card p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="min-w-0">
+            <h3 class="font-display text-base font-bold text-ink flex items-center gap-2">
+              <i class="fa-solid fa-building-columns text-brand-400" aria-hidden="true"></i>
+              <span data-i18n="accounts_section_title">حسابات ومحافظ السيولة</span>
+            </h3>
+            <p class="text-xs text-subink mt-0.5">
+              <span data-i18n="accounts_section_sub">توزيع سيولتك بين الكاش والبنك والمحافظ الإلكترونية · الإجمالي المطابق للسيولة:</span>
+              <strong id="accountsTotalVerifyText" class="font-mono text-positive ms-1 blur-sensitive num-tabular">0</strong>
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 max-w-full no-print">
+            <button type="button" id="btnOpenTransferModal" class="px-3.5 py-2 rounded-xl bg-ocean-soft hover:bg-[rgb(var(--rgb-ocean-500)/0.2)] text-ocean border text-xs font-bold inline-flex items-center gap-1.5 transition-colors">
+              <i class="fa-solid fa-arrow-right-arrow-left" aria-hidden="true"></i>
+              <span data-i18n="btn_transfer_accounts">تحويل بين الحسابات</span>
+            </button>
+            <button type="button" id="btnOpenAddAccount" class="px-3.5 py-2 rounded-xl bg-well hover:border-[var(--color-border-strong)] border border-hairline text-xs font-bold text-ink inline-flex items-center gap-1.5 transition-colors">
+              <i class="fa-solid fa-plus" aria-hidden="true"></i>
+              <span data-i18n="btn_add_account">حساب جديد</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="accountsBalancesGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+
+        <details class="pt-2 border-t border-hairline/70 group">
+          <summary class="cursor-pointer list-none flex items-center justify-between text-xs font-semibold text-subink hover:text-ink select-none">
+            <span data-i18n="transfers_history_title">سجل التحويلات الداخلية الأخيرة</span>
+            <i class="fa-solid fa-chevron-down text-[11px] transition-transform group-open:rotate-180" aria-hidden="true"></i>
+          </summary>
+          <div id="transfersList" class="mt-3 space-y-2"></div>
+        </details>
+      </div>
+
       <!-- Long-Term Debts & Installments Section -->
       <div class="atlas-card p-6 space-y-5">
         <div id="debtsTourAnchor" class="flex flex-wrap items-center justify-between gap-3">
@@ -861,6 +876,7 @@
           <div class="atlas-well p-4">
             <span class="text-xs text-subink block" data-i18n="debt_owed_to_me">ديون ومستحقات لك (+)</span>
             <strong id="totalOwedToMe" class="font-mono text-lg font-bold text-positive block mt-1 blur-sensitive num-tabular">0</strong>
+            <span id="doubtfulReceivablesNote" class="hidden text-[11px] text-warning font-mono block mt-1 blur-sensitive"></span>
           </div>
           <div class="atlas-well p-4">
             <span class="text-xs text-subink block" data-i18n="debt_net_impact">أثر الديون على صافي الثروة</span>
@@ -880,6 +896,7 @@
               <span data-i18n="goals_title">أهداف الادخار وصناديق الطوارئ</span>
             </h3>
             <p class="text-xs text-subink mt-0.5" data-i18n="goals_sub">تخصيص أهدافك المالية ومتابعة نسبة الإنجاز من السيولة المتاحة</p>
+            <div id="goalsCashBreakdown" class="mt-1.5 text-xs text-subink flex flex-wrap items-center gap-2"></div>
           </div>
           <button
             type="button"
@@ -910,7 +927,7 @@
             </h2>
             <p class="text-xs text-subink mt-0.5" data-i18n="rates_bar_sub">تعديل أي سعر يحدّث فوراً تقييم أصول العملات الأجنبية والذهب وصافي الثروة</p>
           </div>
-          <div class="flex flex-wrap items-center gap-2 no-print shrink-0">
+          <div class="flex flex-wrap items-center gap-2 no-print max-w-full">
             <button
               type="button"
               id="btnSyncRatesNow"
@@ -927,10 +944,11 @@
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-3 text-xs atlas-well px-4 py-2.5">
-          <div class="flex items-center gap-2 text-subink">
+          <div class="flex flex-wrap items-center gap-2 text-subink">
             <i class="fa-regular fa-clock text-ocean" aria-hidden="true"></i>
             <span data-i18n="label_last_sync">آخر تحديث حي:</span>
             <strong id="lastSyncStatusText" class="text-ink font-mono">--</strong>
+            <span id="fxStaleWarningBadge" class="hidden px-2 py-0.5 rounded-full bg-warning-soft text-warning border text-[11px] font-bold"></span>
           </div>
           <label class="inline-flex items-center gap-2 cursor-pointer select-none">
             <input type="checkbox" id="autoSyncRatesToggle" name="auto_sync_rates" class="rounded accent-[var(--color-primary-solid)]" checked />
@@ -1127,7 +1145,7 @@
               </h2>
               <p class="text-xs text-subink mt-0.5" data-i18n="creator_channels_sub">تتبع كل قناة ببيان أرباح وخسائر مستقل</p>
             </div>
-            <div class="flex flex-wrap gap-2 shrink-0">
+            <div class="flex flex-wrap gap-2 max-w-full">
               <button
                 type="button"
                 id="btnOpenAddChannel"
@@ -1579,6 +1597,27 @@
             <span data-i18n="btn_lock_now">قفل المحفظة الآن</span>
           </button>
         </div>
+
+        <!-- True Encrypted Local Storage Vault at Rest (AES-256-GCM) -->
+        <div id="vaultEncryptionBox" class="pt-4 border-t border-hairline/80 flex flex-wrap items-center justify-between gap-4">
+          <div class="min-w-0 space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <i class="fa-solid fa-database text-copper text-xs" aria-hidden="true"></i>
+              <h3 class="text-xs font-bold text-ink" data-i18n="vault_encryption_title">تشفير التخزين المحلي على الجهاز (AES-256-GCM at Rest)</h3>
+              <span id="vaultEncryptionBadge" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-well text-subink border border-hairline">غير مشفرة على القرص</span>
+            </div>
+            <p class="text-[11px] text-subink leading-relaxed" data-i18n="vault_encryption_desc">تشفير كافة البيانات داخل المتصفح (IndexedDB و LocalStorage) بكلمة مرور قوية لحمايتها حتى عند فحص ملفات الجهاز.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 max-w-full">
+            <button type="button" id="btnLockVaultNow" class="hidden px-3.5 py-2 rounded-xl bg-well hover:border-[var(--color-border-strong)] border border-hairline text-xs font-bold text-ink inline-flex items-center gap-1.5 transition-colors">
+              <i class="fa-solid fa-shield-halved text-copper" aria-hidden="true"></i>
+              <span data-i18n="btn_lock_now">قفل الخزنة الآن</span>
+            </button>
+            <button type="button" id="btnToggleVaultEncryption" class="px-4 py-2 rounded-xl atlas-btn-accent text-xs font-bold" data-i18n="btn_enable_vault">
+              تفعيل تشفير الخزنة محلياً
+            </button>
+          </div>
+        </div>
       </div>
 
       <!-- Isolated Danger & Demo Zone -->
@@ -1729,6 +1768,10 @@
           <span class="flex items-center gap-3 text-xs font-bold text-ink"><i class="fa-solid fa-bullseye text-positive w-4 text-center" aria-hidden="true"></i><span data-i18n="quick_log_goal">هدف ادخار جديد</span></span>
           <i class="fa-solid fa-chevron-right rtl:rotate-180 text-xs text-subink" aria-hidden="true"></i>
         </button>
+        <button type="button" data-quick-action="transfer" class="w-full flex items-center justify-between p-3.5 rounded-xl atlas-well hover:border-[var(--color-border-strong)] text-start transition-colors">
+          <span class="flex items-center gap-3 text-xs font-bold text-ink"><i class="fa-solid fa-arrow-right-arrow-left text-ocean w-4 text-center" aria-hidden="true"></i><span data-i18n="quick_log_transfer">تحويل بين الحسابات والمحافظ</span></span>
+          <i class="fa-solid fa-chevron-right rtl:rotate-180 text-xs text-subink" aria-hidden="true"></i>
+        </button>
       </div>
     </div>
   </div>
@@ -1790,6 +1833,14 @@
             <button type="button" id="btnSavePersonalCat" class="px-3 py-1.5 rounded-lg atlas-btn-primary text-xs font-bold" data-i18n="btn_save">حفظ</button>
           </div>
         </div>
+        <div>
+          <label for="txAccountSelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_wallet_account">الحساب / المحفظة:</label>
+          <select id="txAccountSelect" name="tx_account" class="w-full atlas-input px-3 py-2 text-sm"></select>
+        </div>
+        <label id="txSaveAsTemplateWrap" for="txSaveAsTemplateCheck" class="flex items-center gap-2.5 cursor-pointer select-none pt-1">
+          <input type="checkbox" id="txSaveAsTemplateCheck" name="tx_save_template" class="w-4 h-4 rounded accent-[var(--color-primary-solid)]" />
+          <span class="text-xs text-subink font-medium" data-i18n="label_save_as_template">حفظ كقالب سريع للتكرار بضغطة واحدة لاحقاً</span>
+        </label>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" class="close-modal px-4 py-2 rounded-xl bg-well text-ink border border-hairline text-xs font-bold" data-i18n="btn_cancel">إلغاء</button>
           <button type="submit" class="px-5 py-2 rounded-xl atlas-btn-primary text-xs font-bold" data-i18n="btn_save">حفظ</button>
@@ -1846,10 +1897,16 @@
           <label for="assetPurchasePriceInput" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_asset_purchase_price">تكلفة الشراء الأصلية (اختياري)</label>
           <input type="number" step="0.01" min="0" id="assetPurchasePriceInput" name="asset_purchase_price" autocomplete="off" inputmode="decimal" data-i18n-placeholder="placeholder_purchase_price" class="w-full atlas-input px-3 py-2 text-base sm:text-sm font-mono" placeholder="نفس سعر الوحدة إذا ترك فارغاً" />
         </div>
-        <label id="assetDeductCashWrap" for="assetDeductCashCheck" class="flex items-center gap-2.5 cursor-pointer select-none pt-1">
-          <input type="checkbox" id="assetDeductCashCheck" name="asset_deduct_cash" class="w-4 h-4 rounded accent-[var(--color-primary-solid)]" />
-          <span class="text-xs text-ink font-medium" data-i18n="asset_deduct_cash_label">خصم تكلفة الشراء من السيولة النقدية تلقائياً (قيد متوازن)</span>
-        </label>
+        <div id="assetDeductCashWrap" class="space-y-2 pt-1">
+          <label for="assetDeductCashCheck" class="flex items-center gap-2.5 cursor-pointer select-none">
+            <input type="checkbox" id="assetDeductCashCheck" name="asset_deduct_cash" class="w-4 h-4 rounded accent-[var(--color-primary-solid)]" />
+            <span class="text-xs text-ink font-medium" data-i18n="asset_deduct_cash_label">خصم تكلفة الشراء من السيولة النقدية تلقائياً (قيد متوازن)</span>
+          </label>
+          <div>
+            <label for="assetAccountSelect" class="block text-[11px] font-medium text-subink mb-1" data-i18n="label_wallet_account">الحساب / المحفظة:</label>
+            <select id="assetAccountSelect" name="asset_account" class="w-full atlas-input px-3 py-1.5 text-xs"></select>
+          </div>
+        </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" class="close-modal px-4 py-2 rounded-xl bg-well text-ink border border-hairline text-xs font-bold" data-i18n="btn_cancel">إلغاء</button>
           <button type="submit" class="px-5 py-2 rounded-xl atlas-btn-copper text-xs font-bold" data-i18n="btn_save">حفظ</button>
@@ -1944,12 +2001,18 @@
             <input type="date" id="creatorTxDateInput" name="creator_date" autocomplete="off" required class="w-full atlas-input px-3 py-2 text-sm font-mono" />
           </div>
         </div>
-        <div>
-          <label for="creatorTxStatusSelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_tx_status">حالة الدفعة:</label>
-          <select id="creatorTxStatusSelect" name="creator_status" class="w-full atlas-input px-3 py-2 text-sm">
-            <option value="paid" data-i18n="opt_paid_received">تم الاستلام (مقبوض)</option>
-            <option value="pending" data-i18n="opt_pending_receivable">مستحق / قيد التحصيل</option>
-          </select>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="creatorTxStatusSelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_tx_status">حالة الدفعة:</label>
+            <select id="creatorTxStatusSelect" name="creator_status" class="w-full atlas-input px-3 py-2 text-sm">
+              <option value="paid" data-i18n="opt_paid_received">تم الاستلام (مقبوض)</option>
+              <option value="pending" data-i18n="opt_pending_receivable">مستحق / قيد التحصيل</option>
+            </select>
+          </div>
+          <div>
+            <label for="creatorTxAccountSelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_wallet_account">الحساب / المحفظة:</label>
+            <select id="creatorTxAccountSelect" name="creator_account" class="w-full atlas-input px-3 py-2 text-sm"></select>
+          </div>
         </div>
         <div id="creatorConversionInfo" class="hidden text-xs font-mono text-brand-400 bg-well px-3 py-2.5 rounded-xl space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -2017,12 +2080,18 @@
             <input type="date" id="flTxDateInput" name="fl_date" autocomplete="off" required class="w-full atlas-input px-3 py-2 text-sm font-mono" />
           </div>
         </div>
-        <div>
-          <label for="flTxStatusSelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_tx_status">حالة الدفعة:</label>
-          <select id="flTxStatusSelect" name="fl_status" class="w-full atlas-input px-3 py-2 text-sm">
-            <option value="paid" data-i18n="opt_paid_received">تم الاستلام (مقبوض)</option>
-            <option value="pending" data-i18n="opt_pending_receivable">مستحق / قيد التحصيل</option>
-          </select>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="flTxStatusSelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_tx_status">حالة الدفعة:</label>
+            <select id="flTxStatusSelect" name="fl_status" class="w-full atlas-input px-3 py-2 text-sm">
+              <option value="paid" data-i18n="opt_paid_received">تم الاستلام (مقبوض)</option>
+              <option value="pending" data-i18n="opt_pending_receivable">مستحق / قيد التحصيل</option>
+            </select>
+          </div>
+          <div>
+            <label for="flTxAccountSelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_wallet_account">الحساب / المحفظة:</label>
+            <select id="flTxAccountSelect" name="fl_account" class="w-full atlas-input px-3 py-2 text-sm"></select>
+          </div>
         </div>
         <div id="flConversionInfo" class="hidden text-xs font-mono text-ocean bg-well px-3 py-2.5 rounded-xl space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -2119,10 +2188,20 @@
             <input type="number" min="0" id="debtPaidInstInput" name="debt_paid_inst" autocomplete="off" inputmode="numeric" value="0" class="w-full atlas-input px-3 py-2 text-sm font-mono" />
           </div>
         </div>
-        <div>
-          <label for="debtDueDateInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_due_date">تاريخ الاستحقاق النهائي</label>
-          <input type="date" id="debtDueDateInput" name="debt_due_date" autocomplete="off" class="w-full atlas-input px-3 py-2 text-sm font-mono" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="debtInstallmentDayInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_installment_day">يوم القسط الشهري (1-31، اختياري)</label>
+            <input type="number" min="1" max="31" id="debtInstallmentDayInput" name="debt_installment_day" autocomplete="off" inputmode="numeric" class="w-full atlas-input px-3 py-2 text-base sm:text-sm font-mono" placeholder="5" />
+          </div>
+          <div>
+            <label for="debtDueDateInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_due_date">تاريخ الاستحقاق النهائي</label>
+            <input type="date" id="debtDueDateInput" name="debt_due_date" autocomplete="off" class="w-full atlas-input px-3 py-2 text-sm font-mono" />
+          </div>
         </div>
+        <label id="debtDoubtfulWrap" for="debtDoubtfulCheck" class="hidden flex items-center gap-2.5 cursor-pointer select-none pt-1">
+          <input type="checkbox" id="debtDoubtfulCheck" name="debt_doubtful" class="w-4 h-4 rounded accent-[var(--color-primary-solid)]" />
+          <span class="text-xs text-warning font-medium" data-i18n="label_debt_doubtful">دين مشكوك في تحصيله (لا يُحتسب في صافي الثروة حالياً)</span>
+        </label>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" class="close-modal px-4 py-2 rounded-xl bg-well text-ink border border-hairline text-xs font-bold" data-i18n="btn_cancel">إلغاء</button>
           <button type="submit" class="px-5 py-2 rounded-xl atlas-btn-copper text-xs font-bold" data-i18n="btn_save_debt">حفظ الدين / القسط</button>
@@ -2247,6 +2326,10 @@
             <label for="pmtNoteInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_payment_note">ملاحظات الدفعة (اختياري)</label>
             <input type="text" id="pmtNoteInput" name="pmt_note" autocomplete="off" data-i18n-placeholder="placeholder_payment_note" class="w-full atlas-input px-3 py-2 text-sm" placeholder="مثال: الدفعة المقدمة عند توقيع العقد" />
           </div>
+        </div>
+        <div>
+          <label for="pmtAccountSelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_wallet_account">الحساب / المحفظة:</label>
+          <select id="pmtAccountSelect" name="pmt_account" class="w-full atlas-input px-3 py-2 text-sm"></select>
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" class="close-modal px-4 py-2 rounded-xl bg-well text-ink border border-hairline text-xs font-bold" data-i18n="btn_cancel">إلغاء</button>
@@ -2568,9 +2651,265 @@
 
         <div id="certLivePreview" class="hidden atlas-well px-3.5 py-2.5 text-xs font-mono text-brand-400"></div>
 
+        <div>
+          <label for="certAccountSelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_wallet_account">الحساب / المحفظة:</label>
+          <select id="certAccountSelect" name="cert_account" class="w-full atlas-input px-3 py-2 text-base sm:text-sm"></select>
+        </div>
+
+        <label id="certDeductCashWrap" for="certDeductCashCheck" class="flex items-center gap-2.5 cursor-pointer select-none pt-1">
+          <input type="checkbox" id="certDeductCashCheck" name="cert_deduct_cash" class="w-4 h-4 rounded accent-[var(--color-primary-solid)]" />
+          <span class="text-xs text-ink font-medium" data-i18n="cert_deduct_cash_label">خصم مبلغ الشهادة من السيولة النقدية الحالية تلقائياً (قيد متوازن)</span>
+        </label>
+
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" class="close-modal px-4 py-2 rounded-xl bg-well text-ink border border-hairline text-xs font-bold" data-i18n="btn_cancel">إلغاء</button>
           <button type="submit" class="px-5 py-2 rounded-xl atlas-btn-primary text-xs font-bold" data-i18n="btn_save_cert">حفظ الشهادة</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 15.7. Certificate Redemption Settlement Modal -->
+  <div id="certRedeemModal" role="dialog" aria-modal="true" aria-labelledby="certRedeemTitle" class="modal-backdrop fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4 no-print">
+    <div class="atlas-dialog max-w-md w-full p-6 space-y-4">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <h3 id="certRedeemTitle" class="font-display text-base font-bold text-ink" data-i18n="cert_redeem_modal_title">فك واسترداد الشهادة البنكية</h3>
+          <p id="certRedeemSummary" class="text-xs font-mono text-brand-400 mt-1 truncate"></p>
+        </div>
+        <button type="button" data-i18n-aria="aria_close_modal" aria-label="Close" class="close-modal w-8 h-8 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well shrink-0">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
+      <p class="text-xs text-subink leading-relaxed" data-i18n="cert_redeem_modal_desc">هل تريد إرجاع أصل الشهادة المودع إلى سيولتك النقدية الآن أم الاكتفاء بتغيير حالة الشهادة إلى مفكوكة؟</p>
+      <div>
+        <label for="certRedeemAccountSelect" class="block text-xs font-medium text-subink mb-1" data-i18n="cert_redeem_target_account">حساب إيداع رأس المال:</label>
+        <select id="certRedeemAccountSelect" name="cert_redeem_account" class="w-full atlas-input px-3 py-2 text-base sm:text-sm"></select>
+      </div>
+      <div class="flex flex-col gap-2 pt-1">
+        <button type="button" id="btnRedeemWithCash" class="w-full py-2.5 px-4 rounded-xl atlas-btn-accent text-xs font-bold text-center" data-i18n="btn_redeem_with_cash">فك الشهادة وإرجاع المبلغ للسيولة (موصى به)</button>
+        <button type="button" id="btnRedeemStatusOnly" class="w-full py-2.5 px-4 rounded-xl bg-well hover:border-[var(--color-border-strong)] border border-hairline text-ink text-xs font-bold text-center transition-colors" data-i18n="btn_redeem_status_only">تعيين كمفكوكة فقط دون تعديل السيولة</button>
+        <button type="button" class="close-modal w-full py-2 px-4 rounded-xl text-subink hover:text-ink text-xs font-bold text-center transition-colors" data-i18n="btn_cancel">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 15.8. Encrypted Vault at Rest Unlock Screen -->
+  <div id="vaultUnlockModal" role="dialog" aria-modal="true" aria-labelledby="vaultUnlockTitle" class="fixed inset-0 z-[105] bg-canvas/98 backdrop-blur-md hidden flex flex-col items-center justify-center p-6 no-print">
+    <div class="atlas-dialog max-w-sm w-full p-6 text-center space-y-5">
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-well text-copper flex items-center justify-center text-2xl" aria-hidden="true">
+        <i class="fa-solid fa-vault"></i>
+      </div>
+      <div class="space-y-1">
+        <h3 id="vaultUnlockTitle" class="font-display text-base font-bold text-ink" data-i18n="vault_unlock_title">الخزنة المحلية مشفرة (AES-256-GCM)</h3>
+        <p class="text-xs text-subink" data-i18n="vault_unlock_desc">أدخل كلمة مرور فك التشفير للوصول إلى محفظتك المحلية.</p>
+      </div>
+      <form id="vaultUnlockForm" class="space-y-3 text-start">
+        <div>
+          <label for="vaultUnlockInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_password">كلمة المرور:</label>
+          <div class="relative">
+            <input
+              type="password"
+              id="vaultUnlockInput"
+              name="vault_unlock_pwd"
+              required
+              autocomplete="current-password"
+              spellcheck="false"
+              placeholder="••••••"
+              class="w-full atlas-input pe-9 px-3 py-2.5 text-base sm:text-sm"
+            />
+            <button
+              type="button"
+              data-toggle-password="vaultUnlockInput"
+              data-i18n-aria="btn_toggle_visibility"
+              aria-label="Toggle vault passphrase visibility"
+              class="absolute inset-y-0 end-2 flex items-center text-subink hover:text-ink"
+            >
+              <i class="fa-regular fa-eye text-xs" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+        <p id="vaultUnlockError" role="alert" class="hidden text-xs text-negative font-bold text-center"></p>
+        <button type="submit" class="w-full py-2.5 rounded-xl atlas-btn-accent font-bold text-xs" data-i18n="btn_unlock_vault">فك تشفير وفتح المحفظة</button>
+      </form>
+      <div class="pt-3 border-t border-hairline/80">
+        <button type="button" id="btnForgotVault" class="text-xs text-subink hover:text-negative underline" data-i18n="btn_forgot_vault">نسيت كلمة مرور الخزنة؟ (تصفير)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 15.9. Wallet Account Add/Edit Modal -->
+  <div id="accountModal" role="dialog" aria-modal="true" aria-labelledby="accountModalTitle" class="modal-backdrop fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4 no-print">
+    <div class="atlas-dialog max-w-sm w-full p-6 space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <h3 id="accountModalTitle" class="font-display text-base font-bold text-ink" data-i18n="modal_account_title">إضافة حساب / محفظة جديدة</h3>
+        <button type="button" data-i18n-aria="aria_close_modal" aria-label="Close" class="close-modal w-9 h-9 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
+      <form id="accountForm" class="space-y-3.5">
+        <input type="hidden" id="accountEditId" name="account_edit_id" />
+        <div>
+          <label for="accountNameInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_account_name">اسم الحساب / المحفظة</label>
+          <input type="text" id="accountNameInput" name="account_name" autocomplete="off" required class="w-full atlas-input px-3 py-2 text-base sm:text-sm" placeholder="مثال: حساب CIB / فودافون كاش" />
+        </div>
+        <div>
+          <label for="accountTypeSelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_account_type">نوع الحساب</label>
+          <select id="accountTypeSelect" name="account_type" class="w-full atlas-input px-3 py-2 text-base sm:text-sm">
+            <option value="cash" data-i18n="acc_type_cash">نقدية (كاش)</option>
+            <option value="bank" data-i18n="acc_type_bank">حساب بنكي</option>
+            <option value="instapay" data-i18n="acc_type_instapay">إنستاباي / تحويل فوري</option>
+            <option value="ewallet" data-i18n="acc_type_ewallet">محفظة إلكترونية</option>
+            <option value="other" data-i18n="acc_type_other">حساب آخر</option>
+          </select>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" class="close-modal px-4 py-2 rounded-xl bg-well text-ink border border-hairline text-xs font-bold" data-i18n="btn_cancel">إلغاء</button>
+          <button type="submit" class="px-5 py-2 rounded-xl atlas-btn-primary text-xs font-bold" data-i18n="btn_save">حفظ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 15.10. Internal Account Transfer Modal -->
+  <div id="transferModal" role="dialog" aria-modal="true" aria-labelledby="transferModalTitle" class="modal-backdrop fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4 no-print">
+    <div class="atlas-dialog max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <h3 id="transferModalTitle" class="font-display text-base font-bold text-ink" data-i18n="modal_transfer_title">تحويل داخلي بين الحسابات</h3>
+        <button type="button" data-i18n-aria="aria_close_modal" aria-label="Close" class="close-modal w-9 h-9 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
+      <form id="transferForm" class="space-y-3.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="transferFromSelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_transfer_from">من حساب:</label>
+            <select id="transferFromSelect" name="transfer_from" class="w-full atlas-input px-3 py-2 text-base sm:text-sm"></select>
+          </div>
+          <div>
+            <label for="transferToSelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_transfer_to">إلى حساب:</label>
+            <select id="transferToSelect" name="transfer_to" class="w-full atlas-input px-3 py-2 text-base sm:text-sm"></select>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="transferAmountInput" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_tx_amount">المبلغ</label>
+            <input type="number" step="0.01" min="0.01" id="transferAmountInput" name="transfer_amount" autocomplete="off" inputmode="decimal" required class="w-full atlas-input px-3 py-2 text-base sm:text-sm font-mono" placeholder="0.00" />
+          </div>
+          <div>
+            <label for="transferDateInput" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_tx_date">التاريخ</label>
+            <input type="date" id="transferDateInput" name="transfer_date" autocomplete="off" required class="w-full atlas-input px-3 py-2 text-base sm:text-sm font-mono" />
+          </div>
+        </div>
+        <div>
+          <label for="transferNoteInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_transfer_note">ملاحظة (اختياري)</label>
+          <input type="text" id="transferNoteInput" name="transfer_note" autocomplete="off" class="w-full atlas-input px-3 py-2 text-base sm:text-sm" placeholder="مثال: سحب من الصراف أو تحويل إنستاباي" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" class="close-modal px-4 py-2 rounded-xl bg-well text-ink border border-hairline text-xs font-bold" data-i18n="btn_cancel">إلغاء</button>
+          <button type="submit" class="px-5 py-2 rounded-xl atlas-btn-accent text-xs font-bold" data-i18n="btn_execute_transfer">تنفيذ التحويل</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 15.11. Quick Recurring Template Modal -->
+  <div id="templateModal" role="dialog" aria-modal="true" aria-labelledby="templateModalTitle" class="modal-backdrop fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4 no-print">
+    <div class="atlas-dialog max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <h3 id="templateModalTitle" class="font-display text-base font-bold text-ink" data-i18n="modal_template_title">إضافة قالب معاملة سريع</h3>
+        <button type="button" data-i18n-aria="aria_close_modal" aria-label="Close" class="close-modal w-9 h-9 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
+      <form id="templateForm" class="space-y-3.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="tplKindSelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_template_kind">نوع القالب</label>
+            <select id="tplKindSelect" name="tpl_kind" class="w-full atlas-input px-3 py-2 text-base sm:text-sm">
+              <option value="expense" data-i18n="btn_add_obligation">التزام / مصروف</option>
+              <option value="income" data-i18n="btn_add_income">مصدر دخل</option>
+            </select>
+          </div>
+          <div>
+            <label for="tplCurrencySelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_tx_currency">العملة</label>
+            <select id="tplCurrencySelect" name="tpl_currency" class="w-full atlas-input px-3 py-2 text-base sm:text-sm">
+              <option value="BASE" id="tplCurrencyBaseOpt">الأساسية</option>
+              <option value="USD">USD ($)</option>
+              <option value="EUR">EUR (€)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label for="tplTitleInput" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_tx_title">البيان / العنوان</label>
+          <input type="text" id="tplTitleInput" name="tpl_title" autocomplete="off" required class="w-full atlas-input px-3 py-2 text-base sm:text-sm" placeholder="مثال: اشتراك الإنترنت المنزلي" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="tplAmountInput" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_tx_amount">المبلغ</label>
+            <input type="number" step="0.01" min="0.01" id="tplAmountInput" name="tpl_amount" autocomplete="off" inputmode="decimal" required class="w-full atlas-input px-3 py-2 text-base sm:text-sm font-mono" placeholder="0.00" />
+          </div>
+          <div>
+            <label for="tplAccountSelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_wallet_account">الحساب / المحفظة:</label>
+            <select id="tplAccountSelect" name="tpl_account" class="w-full atlas-input px-3 py-2 text-base sm:text-sm"></select>
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" class="close-modal px-4 py-2 rounded-xl bg-well text-ink border border-hairline text-xs font-bold" data-i18n="btn_cancel">إلغاء</button>
+          <button type="submit" class="px-5 py-2 rounded-xl atlas-btn-primary text-xs font-bold" data-i18n="btn_save">حفظ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 15.12. Standalone Freelance Client Invoice PDF Modal -->
+  <div id="invoiceModal" role="dialog" aria-modal="true" aria-labelledby="invoiceModalTitle" class="modal-backdrop fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4 no-print">
+    <div class="atlas-dialog max-w-lg w-full p-6 space-y-4 max-h-[90dvh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <h3 id="invoiceModalTitle" class="font-display text-base font-bold text-ink" data-i18n="modal_invoice_title">إصدار فاتورة / كشف عميل (PDF)</h3>
+          <p id="invoiceLiveSummary" class="text-xs font-mono text-ocean mt-0.5 truncate"></p>
+        </div>
+        <button type="button" data-i18n-aria="aria_close_modal" aria-label="Close" class="close-modal w-9 h-9 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well shrink-0">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
+      <form id="invoiceForm" class="space-y-3.5">
+        <input type="hidden" id="invProjectId" name="inv_project_id" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="invNumberInput" class="block text-xs font-medium text-subink mb-1" data-i18n="inv_number_label">رقم الفاتورة</label>
+            <input type="text" id="invNumberInput" name="inv_number" autocomplete="off" required class="w-full atlas-input px-3 py-2 text-base sm:text-sm font-mono" />
+          </div>
+          <div>
+            <label for="invIssuerInput" class="block text-xs font-medium text-subink mb-1" data-i18n="inv_issuer_label">الجهة المصدِرة / اسمك</label>
+            <input type="text" id="invIssuerInput" name="inv_issuer" autocomplete="off" required class="w-full atlas-input px-3 py-2 text-base sm:text-sm" />
+          </div>
+        </div>
+        <div>
+          <label for="invClientInput" class="block text-xs font-medium text-subink mb-1" data-i18n="inv_bill_to">اسم العميل / الشركة</label>
+          <input type="text" id="invClientInput" name="inv_client" autocomplete="off" required class="w-full atlas-input px-3 py-2 text-base sm:text-sm" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="invIssueDateInput" class="block text-xs font-medium text-subink mb-1" data-i18n="inv_date_label">تاريخ الإصدار</label>
+            <input type="date" id="invIssueDateInput" name="inv_issue_date" autocomplete="off" required class="w-full atlas-input px-3 py-2 text-base sm:text-sm font-mono" />
+          </div>
+          <div>
+            <label for="invDueDateInput" class="block text-xs font-medium text-subink mb-1" data-i18n="inv_due_label">تاريخ الاستحقاق (اختياري)</label>
+            <input type="date" id="invDueDateInput" name="inv_due_date" autocomplete="off" class="w-full atlas-input px-3 py-2 text-base sm:text-sm font-mono" />
+          </div>
+        </div>
+        <div>
+          <label for="invNotesInput" class="block text-xs font-medium text-subink mb-1" data-i18n="inv_notes_label">ملاحظات السداد / بيانات التحويل</label>
+          <textarea id="invNotesInput" name="inv_notes" rows="2" class="w-full atlas-input px-3 py-2 text-base sm:text-sm" placeholder="مثال: التحويل عبر حساب بنكي أو إنستاباي…"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" class="close-modal px-4 py-2 rounded-xl bg-well text-ink border border-hairline text-xs font-bold" data-i18n="btn_cancel">إلغاء</button>
+          <button type="submit" class="px-5 py-2 rounded-xl atlas-btn-accent text-xs font-bold inline-flex items-center gap-1.5">
+            <i class="fa-solid fa-print" aria-hidden="true"></i>
+            <span data-i18n="btn_print_client_invoice">طباعة / حفظ كـ PDF للعميل</span>
+          </button>
         </div>
       </form>
     </div>
@@ -2656,9 +2995,12 @@
   <!-- Toast Notification Container -->
   <div id="toastContainer" role="status" aria-live="polite" class="fixed bottom-16 sm:bottom-4 end-4 z-[120] flex flex-col gap-2 pointer-events-none max-w-xs w-full no-print"></div>
 
-  <!-- Application Scripts (Untouched Business Logic & APIs) -->
+  <!-- Application Modules (file:// and PWA Offline Safe) -->
   <script src="js/i18n.js"></script>
   <script src="js/db.js"></script>
+  <script src="js/modules/finance-math.js"></script>
+  <script src="js/modules/alerts-certs.js"></script>
+  <script src="js/modules/templates-pdf.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

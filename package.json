@@ -1,0 +1,15 @@
+{
+  "name": "puretech-wallet",
+  "version": "11.2.0",
+  "private": true,
+  "description": "Local-first, offline PWA tri-pillar financial ledger",
+  "scripts": {
+    "build:css": "tailwindcss -i ./css/tailwind.input.css -o ./css/tailwind.built.css --minify"
+  },
+  "devDependencies": {
+    "@fortawesome/fontawesome-free": "6.5.1",
+    "chart.js": "4.4.1",
+    "playwright-core": "^1.49.1",
+    "tailwindcss": "^3.4.17"
+  }
+}
