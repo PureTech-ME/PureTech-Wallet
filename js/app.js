@@ -2212,6 +2212,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   let triggerOnboardingTour = null;
+  let scheduleWorkspaceTour = null;
+  let activeWorkspaceId = "tab-overview";
 
   checkPinSecurityOnStartup();
 
@@ -2346,13 +2348,14 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("flTxDateInput").value = today;
 
   // 5-Workspace Tab Controller & WAI-ARIA State Synchronization
-  function activateWorkspace(targetTabId) {
+  function activateWorkspace(targetTabId, opts = {}) {
+    activeWorkspaceId = targetTabId || "tab-overview";
     document.querySelectorAll(".nav-tab").forEach(b => {
       b.classList.remove("active", "bg-brand-600", "text-white", "border-brand-600");
       b.classList.add("text-subink", "border-transparent", "hover:text-ink", "hover:bg-well");
       b.setAttribute("aria-selected", "false");
     });
-    const activeBtn = document.querySelector(`.nav-tab[data-tab="${targetTabId}"]`);
+    const activeBtn = document.querySelector(`.nav-tab[data-tab="${activeWorkspaceId}"]`);
     if (activeBtn) {
       activeBtn.classList.add("active", "bg-brand-600", "text-white", "border-brand-600");
       activeBtn.classList.remove("text-subink", "border-transparent", "hover:text-ink", "hover:bg-well");
@@ -2362,20 +2365,24 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.querySelectorAll(".tab-content").forEach(content => {
       content.classList.add("hidden");
     });
-    document.getElementById(targetTabId)?.classList.remove("hidden");
+    document.getElementById(activeWorkspaceId)?.classList.remove("hidden");
 
     const ctxBar = document.getElementById("globalContextBar");
     if (ctxBar) {
-      if (targetTabId === "tab-settings") ctxBar.classList.add("hidden");
+      if (activeWorkspaceId === "tab-settings") ctxBar.classList.add("hidden");
       else ctxBar.classList.remove("hidden");
     }
 
-    if (targetTabId === "tab-overview") {
+    if (activeWorkspaceId === "tab-overview") {
       setTimeout(() => {
         wealthChart?.resize();
         pillarsChart?.resize();
         trendsChart?.resize();
       }, 50);
+    }
+
+    if (!opts?.skipTourSchedule && typeof scheduleWorkspaceTour === "function") {
+      scheduleWorkspaceTour(activeWorkspaceId);
     }
   }
 
@@ -4700,51 +4707,165 @@ document.addEventListener("DOMContentLoaded", async () => {
   // ========================================================================
   // 16. FIRST-TIME MOBILE PWA ONBOARDING TOUR CONTROLLER (UI-Only Guide)
   // ========================================================================
-  const TOUR_STORAGE_KEY = "puretech_wallet_tour_seen_v1";
-  const TOUR_STEPS = [
-    {
-      selectors: ["#heroTourAnchor"],
-      titleKey: "tour_step1_title",
-      descKey: "tour_step1_desc",
-      padding: 10,
-      prefer: "below"
+  const TOUR_SUITES = {
+    "tab-overview": {
+      storageKey: "puretech_wallet_tour_seen_v1",
+      steps: [
+        {
+          selectors: ["#heroTourAnchor"],
+          titleKey: "tour_step1_title",
+          descKey: "tour_step1_desc",
+          padding: 10,
+          prefer: "below"
+        },
+        {
+          selectors: ["#globalContextBar"],
+          titleKey: "tour_step2_title",
+          descKey: "tour_step2_desc",
+          padding: 8,
+          prefer: "below"
+        },
+        {
+          selectors: ["#workspaceNavTabs"],
+          titleKey: "tour_step3_title",
+          descKey: "tour_step3_desc",
+          padding: 6,
+          prefer: "below"
+        },
+        {
+          selectors: ["#headerControlsGroup"],
+          titleKey: "tour_step4_title",
+          descKey: "tour_step4_desc",
+          padding: 6,
+          prefer: "below"
+        },
+        {
+          selectors: ["#btnMobileQuickLog", "#btnOpenQuickLog"],
+          titleKey: "tour_step5_title",
+          descKey: "tour_step5_desc",
+          padding: 8,
+          prefer: "auto"
+        }
+      ]
     },
-    {
-      selectors: ["#globalContextBar"],
-      titleKey: "tour_step2_title",
-      descKey: "tour_step2_desc",
-      padding: 8,
-      prefer: "below"
+    "tab-personal": {
+      storageKey: "puretech_wallet_tour_seen_tab_personal_v1",
+      steps: [
+        {
+          selectors: ["#btnCloneRecurring"],
+          titleKey: "tour_personal_s1_title",
+          descKey: "tour_personal_s1_desc",
+          padding: 8,
+          prefer: "below"
+        },
+        {
+          selectors: ["#personalBudgetAnchor"],
+          titleKey: "tour_personal_s2_title",
+          descKey: "tour_personal_s2_desc",
+          padding: 8,
+          prefer: "below"
+        },
+        {
+          selectors: ["#debtsTourAnchor"],
+          titleKey: "tour_personal_s3_title",
+          descKey: "tour_personal_s3_desc",
+          padding: 8,
+          prefer: "auto"
+        }
+      ]
     },
-    {
-      selectors: ["#workspaceNavTabs"],
-      titleKey: "tour_step3_title",
-      descKey: "tour_step3_desc",
-      padding: 6,
-      prefer: "below"
+    "tab-assets": {
+      storageKey: "puretech_wallet_tour_seen_tab_assets_v1",
+      steps: [
+        {
+          selectors: ["#btnSyncRatesNow"],
+          titleKey: "tour_assets_s1_title",
+          descKey: "tour_assets_s1_desc",
+          padding: 8,
+          prefer: "below"
+        },
+        {
+          selectors: ["#assetsRatesGrid"],
+          titleKey: "tour_assets_s2_title",
+          descKey: "tour_assets_s2_desc",
+          padding: 8,
+          prefer: "auto"
+        },
+        {
+          selectors: ["#assetsPortfolioHeader"],
+          titleKey: "tour_assets_s3_title",
+          descKey: "tour_assets_s3_desc",
+          padding: 8,
+          prefer: "auto"
+        }
+      ]
     },
-    {
-      selectors: ["#headerControlsGroup"],
-      titleKey: "tour_step4_title",
-      descKey: "tour_step4_desc",
-      padding: 6,
-      prefer: "below"
+    "tab-studio": {
+      storageKey: "puretech_wallet_tour_seen_tab_studio_v1",
+      steps: [
+        {
+          selectors: ["#studioModeSwitch"],
+          titleKey: "tour_studio_s1_title",
+          descKey: "tour_studio_s1_desc",
+          padding: 8,
+          prefer: "below"
+        },
+        {
+          selectors: ["#creatorChannelsHeader", "#freelanceProjectsHeader"],
+          titleKey: "tour_studio_s2_title",
+          descKey: "tour_studio_s2_desc",
+          padding: 8,
+          prefer: "auto"
+        },
+        {
+          selectors: ["#creatorNetProfitCard", "#freelanceNetProfitCard"],
+          titleKey: "tour_studio_s3_title",
+          descKey: "tour_studio_s3_desc",
+          padding: 8,
+          prefer: "auto"
+        }
+      ]
     },
-    {
-      selectors: ["#btnMobileQuickLog", "#btnOpenQuickLog"],
-      titleKey: "tour_step5_title",
-      descKey: "tour_step5_desc",
-      padding: 8,
-      prefer: "auto"
+    "tab-settings": {
+      storageKey: "puretech_wallet_tour_seen_tab_settings_v1",
+      steps: [
+        {
+          selectors: ["#settingsVaultActions"],
+          titleKey: "tour_settings_s1_title",
+          descKey: "tour_settings_s1_desc",
+          padding: 8,
+          prefer: "auto"
+        },
+        {
+          selectors: ["#settingsExportActions"],
+          titleKey: "tour_settings_s2_title",
+          descKey: "tour_settings_s2_desc",
+          padding: 8,
+          prefer: "auto"
+        },
+        {
+          selectors: ["#settingsPinToggleAnchor"],
+          titleKey: "tour_settings_s3_title",
+          descKey: "tour_settings_s3_desc",
+          padding: 8,
+          prefer: "auto"
+        }
+      ]
     }
-  ];
+  };
 
   const tourState = {
     active: false,
+    tabId: "tab-overview",
     stepIdx: 0,
     prevFocus: null,
-    rafId: 0
+    rafId: 0,
+    pendingTimer: 0
   };
+
+  function getActiveTourSuite() {
+    return TOUR_SUITES[tourState.tabId] || TOUR_SUITES["tab-overview"];
+  }
 
   function resolveVisibleTourTarget(selectors) {
     const hasLayout = typeof window.getComputedStyle === "function" && typeof document.querySelector === "function";
@@ -4792,7 +4913,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     const tooltip = document.getElementById("tourTooltip");
     if (!layer || !spotlight || !tooltip) return;
 
-    const step = TOUR_STEPS[tourState.stepIdx];
+    const suite = getActiveTourSuite();
+    const step = suite.steps[tourState.stepIdx];
+    if (!step) return;
     const target = resolveVisibleTourTarget(step.selectors);
     if (!target) return;
 
@@ -4921,8 +5044,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!tourState.active) return;
     const lang = appState?.settings?.lang || "ar";
     const dict = i18n[lang] || i18n.en;
-    const step = TOUR_STEPS[tourState.stepIdx];
-    const total = TOUR_STEPS.length;
+    const suite = getActiveTourSuite();
+    const step = suite.steps[tourState.stepIdx];
+    if (!step) return;
+    const total = suite.steps.length;
     const isFirst = tourState.stepIdx === 0;
     const isLast = tourState.stepIdx === total - 1;
 
@@ -4939,7 +5064,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (descEl) descEl.textContent = dict[step.descKey] || "";
 
     if (dotsEl) {
-      dotsEl.innerHTML = TOUR_STEPS.map((_, idx) =>
+      dotsEl.innerHTML = suite.steps.map((_, idx) =>
         `<span class="tour-step-dot${idx === tourState.stepIdx ? " is-active" : ""}"></span>`
       ).join("");
     }
@@ -4958,12 +5083,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   }
 
-  function closeOnboardingTour() {
+  function closeOnboardingTour(markSeen = true) {
     if (!tourState.active) return;
+    const suite = getActiveTourSuite();
     tourState.active = false;
-    try {
-      localStorage.setItem(TOUR_STORAGE_KEY, "true");
-    } catch (_) {}
+    if (markSeen) {
+      try {
+        localStorage.setItem(suite.storageKey, "true");
+      } catch (_) {}
+    }
 
     if (tourState.rafId && typeof cancelAnimationFrame === "function") {
       cancelAnimationFrame(tourState.rafId);
@@ -4993,10 +5121,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     tourState.prevFocus = null;
   }
 
-  function startOnboardingTour(forceReplay = false) {
+  function startOnboardingTour(forceReplay = false, targetTabId = activeWorkspaceId) {
+    const tabKey = TOUR_SUITES[targetTabId] ? targetTabId : "tab-overview";
+    const suite = TOUR_SUITES[tabKey];
     const layer = document.getElementById("onboardingTourLayer");
     const tooltip = document.getElementById("tourTooltip");
-    if (!layer || !tooltip) return false;
+    if (!layer || !tooltip || !suite) return false;
 
     const lockScreen = document.getElementById("pinLockScreen");
     if (lockScreen && !lockScreen.classList.contains("hidden")) return false;
@@ -5007,20 +5137,27 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     if (!forceReplay) {
       try {
-        if (localStorage.getItem(TOUR_STORAGE_KEY) === "true") return false;
+        if (localStorage.getItem(suite.storageKey) === "true") return false;
       } catch (_) {}
     }
 
-    activateWorkspace("tab-overview");
+    if (tourState.active) {
+      closeOnboardingTour(false);
+    }
+
+    if (activeWorkspaceId !== tabKey) {
+      activateWorkspace(tabKey, { skipTourSchedule: true });
+    }
     if (typeof window.scrollTo === "function") {
       window.scrollTo({ top: 0, behavior: "auto" });
     }
 
     tourState.prevFocus = (document.activeElement && document.activeElement !== document.body) ? document.activeElement : null;
+    tourState.tabId = tabKey;
     tourState.stepIdx = 0;
     tourState.active = true;
 
-    activeTourCloseCleanup = closeOnboardingTour;
+    activeTourCloseCleanup = () => closeOnboardingTour(true);
     activeTourRefresh = () => {
       if (tourState.active) renderTourStep(false);
     };
@@ -5045,7 +5182,21 @@ document.addEventListener("DOMContentLoaded", async () => {
     return true;
   }
 
-  triggerOnboardingTour = () => startOnboardingTour(false);
+  scheduleWorkspaceTour = (tabId = activeWorkspaceId, delayMs = 280) => {
+    if (tourState.pendingTimer) {
+      clearTimeout(tourState.pendingTimer);
+      tourState.pendingTimer = 0;
+    }
+    if (tourState.active && tourState.tabId !== tabId) {
+      closeOnboardingTour(false);
+    }
+    tourState.pendingTimer = setTimeout(() => {
+      tourState.pendingTimer = 0;
+      startOnboardingTour(false, tabId);
+    }, delayMs);
+  };
+
+  triggerOnboardingTour = () => startOnboardingTour(false, activeWorkspaceId);
 
   document.getElementById("tourBackdropCatcher")?.addEventListener("click", (e) => {
     e.preventDefault();
@@ -5053,11 +5204,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   document.getElementById("btnTourSkip")?.addEventListener("click", () => {
-    closeOnboardingTour();
+    closeOnboardingTour(true);
   });
 
   document.getElementById("btnTourClose")?.addEventListener("click", () => {
-    closeOnboardingTour();
+    closeOnboardingTour(true);
   });
 
   document.getElementById("btnTourPrev")?.addEventListener("click", () => {
@@ -5068,8 +5219,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   document.getElementById("btnTourNext")?.addEventListener("click", () => {
     if (!tourState.active) return;
-    if (tourState.stepIdx >= TOUR_STEPS.length - 1) {
-      closeOnboardingTour();
+    const suite = getActiveTourSuite();
+    if (tourState.stepIdx >= suite.steps.length - 1) {
+      closeOnboardingTour(true);
       return;
     }
     tourState.stepIdx += 1;
@@ -5077,12 +5229,15 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   document.getElementById("btnReplayTour")?.addEventListener("click", () => {
-    startOnboardingTour(true);
+    Object.values(TOUR_SUITES).forEach((s) => {
+      try {
+        localStorage.removeItem(s.storageKey);
+      } catch (_) {}
+    });
+    startOnboardingTour(true, "tab-overview");
   });
 
-  setTimeout(() => {
-    startOnboardingTour(false);
-  }, 240);
+  scheduleWorkspaceTour(activeWorkspaceId, 240);
 });
 
 // Register PWA Service Worker for 100% Offline Resilience

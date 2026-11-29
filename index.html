@@ -627,7 +627,7 @@
         </div>
 
         <!-- Monthly Spending Budget Cap -->
-        <div class="pt-4 border-t border-hairline/80">
+        <div id="personalBudgetAnchor" class="pt-4 border-t border-hairline/80">
           <div class="flex flex-wrap items-center justify-between gap-2 text-xs mb-2.5">
             <div class="flex items-center gap-2 flex-wrap">
               <i class="fa-solid fa-gauge-high text-brand-400" aria-hidden="true"></i>
@@ -782,7 +782,7 @@
 
       <!-- Long-Term Debts & Installments Section -->
       <div class="atlas-card p-6 space-y-5">
-        <div class="flex flex-wrap items-center justify-between gap-3">
+        <div id="debtsTourAnchor" class="flex flex-wrap items-center justify-between gap-3">
           <div class="min-w-0">
             <h3 class="font-display text-base font-bold text-ink flex items-center gap-2">
               <i class="fa-solid fa-hand-holding-dollar text-copper" aria-hidden="true"></i>
@@ -885,7 +885,7 @@
           </label>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div id="assetsRatesGrid" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div class="atlas-well p-4">
             <label for="rateInputUsd" class="block text-xs font-medium text-subink mb-2" data-i18n="rate_usd">سعر صرف الدولار اليوم</label>
             <div class="flex items-center gap-2">
@@ -917,7 +917,7 @@
 
       <!-- Assets Portfolio Table -->
       <div class="atlas-card overflow-hidden">
-        <div class="p-6 border-b border-hairline/80 flex flex-wrap items-center justify-between gap-3">
+        <div id="assetsPortfolioHeader" class="p-6 border-b border-hairline/80 flex flex-wrap items-center justify-between gap-3">
           <div class="min-w-0">
             <h3 class="font-display text-base font-bold text-ink flex items-center gap-2">
               <i class="fa-solid fa-gem text-copper" aria-hidden="true"></i>
@@ -977,7 +977,7 @@
     <section id="tab-studio" role="tabpanel" aria-labelledby="navBtnStudio" class="tab-content hidden space-y-7">
 
       <!-- Clean Centered Segmented Switch -->
-      <div class="atlas-card p-1.5 inline-flex flex-wrap gap-1 no-print" role="tablist" aria-label="Studio sub-modules">
+      <div id="studioModeSwitch" class="atlas-card p-1.5 inline-flex flex-wrap gap-1 no-print" role="tablist" aria-label="Studio sub-modules">
         <button
           type="button"
           id="studioSubTabCreators"
@@ -1020,7 +1020,7 @@
             <span class="text-xs text-subink mt-2 block" data-i18n="creator_total_exp_sub">المونتير، الصور المصغرة، الإنترنت، المعدات</span>
           </div>
 
-          <div class="atlas-card p-6">
+          <div id="creatorNetProfitCard" class="atlas-card p-6">
             <span class="text-xs font-medium text-subink" data-i18n="creator_net_profit">صافي أرباح صناعة المحتوى</span>
             <p id="creatorNetProfit" class="font-mono text-2xl font-bold text-brand-400 mt-1.5 blur-sensitive num-tabular">0</p>
             <span id="creatorProfitMargin" class="text-xs text-brand-400 font-semibold mt-2 block">Margin: 0%</span>
@@ -1028,7 +1028,7 @@
         </div>
 
         <div class="atlas-card p-6 space-y-5">
-          <div class="flex flex-wrap items-center justify-between gap-3">
+          <div id="creatorChannelsHeader" class="flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0">
               <h2 class="font-display text-base font-bold text-ink flex items-center gap-2">
                 <i class="fa-solid fa-clapperboard text-copper" aria-hidden="true"></i>
@@ -1142,7 +1142,7 @@
             <span class="text-xs text-subink" data-i18n="fl_total_expenses">تكاليف العمل والأدوات</span>
             <p id="flTotalExpenses" class="font-mono text-2xl font-bold text-negative mt-1.5 blur-sensitive num-tabular">0</p>
           </div>
-          <div class="atlas-card p-6">
+          <div id="freelanceNetProfitCard" class="atlas-card p-6">
             <span class="text-xs text-subink" data-i18n="fl_net_profit">صافي أرباح العمل الحر</span>
             <p id="flNetProfit" class="font-mono text-2xl font-bold text-brand-400 mt-1.5 blur-sensitive num-tabular">0</p>
           </div>
@@ -1208,7 +1208,7 @@
 
         <!-- Freelance Projects & Milestone Tracker -->
         <div class="atlas-card p-6 space-y-5">
-          <div class="flex flex-wrap items-center justify-between gap-3">
+          <div id="freelanceProjectsHeader" class="flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0">
               <h3 class="font-display text-base font-bold text-ink flex items-center gap-2">
                 <i class="fa-solid fa-diagram-project text-copper" aria-hidden="true"></i>
@@ -1296,7 +1296,7 @@
             </div>
           </div>
 
-          <div class="space-y-2.5 pt-2">
+          <div id="settingsVaultActions" class="space-y-2.5 pt-2">
             <button
               type="button"
               id="btnExportEncrypted"
@@ -1363,7 +1363,7 @@
             </div>
           </div>
 
-          <div class="space-y-2.5 pt-2">
+          <div id="settingsExportActions" class="space-y-2.5 pt-2">
             <button
               type="button"
               id="btnOpenCsvImport"
@@ -1405,7 +1405,7 @@
 
       <!-- PIN Security Lock -->
       <div class="atlas-card p-6 space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-4">
+        <div id="settingsPinToggleAnchor" class="flex flex-wrap items-center justify-between gap-4">
           <div class="flex items-center gap-3 min-w-0">
             <div class="w-10 h-10 rounded-xl bg-well flex items-center justify-center text-brand-400 shrink-0" aria-hidden="true">
               <i class="fa-solid fa-user-lock text-lg"></i>
@@ -2353,7 +2353,7 @@
       aria-describedby="tourStepDesc"
       class="hidden"
     >
-      <div class="tour-tooltip-inner p-4 sm:p-5 space-y-3.5">
+      <div class="tour-tooltip-inner p-3.5 sm:p-5 space-y-2.5 sm:space-y-3.5">
         <div class="flex items-center justify-between gap-2">
           <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-well border border-hairline text-[11px] font-bold">
             <i class="fa-solid fa-compass text-brand-400 text-xs" aria-hidden="true"></i>
