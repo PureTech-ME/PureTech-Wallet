@@ -1,0 +1,134 @@
+/**
+ * Atlas Oasis — Design System Tokens
+ * PureTech Wallet Sovereign Financial Ledger
+ */
+:root {
+  color-scheme: dark;
+
+  /* RGB Channel Tokens for Tailwind Alpha Composition */
+  --rgb-bg: 7 19 22;
+  --rgb-card: 15 33 38;
+  --rgb-muted: 22 45 51;
+  --rgb-border: 33 61 68;
+  --rgb-border-strong: 52 94 104;
+  --rgb-fg: 240 247 246;
+  --rgb-muted-fg: 148 179 184;
+
+  --rgb-brand-50: 240 253 250;
+  --rgb-brand-100: 204 251 241;
+  --rgb-brand-400: 45 212 191;
+  --rgb-brand-500: 20 184 166;
+  --rgb-brand-600: 15 118 110;
+  --rgb-brand-700: 17 94 89;
+  --rgb-brand-900: 19 78 74;
+
+  --rgb-copper-400: 251 146 60;
+  --rgb-copper-500: 249 115 22;
+  --rgb-copper-600: 194 65 12;
+
+  --rgb-ocean-400: 56 189 248;
+  --rgb-ocean-500: 14 165 233;
+
+  --rgb-positive: 52 211 153;
+  --rgb-negative: 248 113 113;
+  --rgb-destructive: 220 38 38;
+  --rgb-warning: 251 191 36;
+
+  /* Semantic Concrete Color Tokens */
+  --color-background: #071316;
+  --color-card: #0F2126;
+  --color-muted: #162D33;
+  --color-border: #213D44;
+  --color-border-strong: #345E68;
+  --color-foreground: #F0F7F6;
+  --color-muted-foreground: #94B3B8;
+
+  --color-primary: #2DD4BF;
+  --color-on-primary: #071316;
+  --color-primary-solid: #0F766E;
+  --color-on-primary-solid: #FFFFFF;
+
+  --color-secondary: #162D33;
+  --color-on-secondary: #E2F1EF;
+
+  --color-accent: #FB923C;
+  --color-on-accent: #071316;
+
+  --color-positive: #34D399;
+  --color-negative: #F87171;
+  --color-destructive: #DC2626;
+  --color-on-destructive: #FFFFFF;
+  --color-warning: #FBBF24;
+  --color-info: #38BDF8;
+  --color-ring: #2DD4BF;
+
+  --chart-net-line: #FB923C;
+  --chart-grid: rgba(148, 179, 184, 0.14);
+  --chart-tick: #94B3B8;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --radius-card: 16px;
+  --radius-panel: 12px;
+  --radius-control: 10px;
+}
+
+html.light-theme {
+  color-scheme: light;
+
+  --rgb-bg: 244 248 247;
+  --rgb-card: 255 255 255;
+  --rgb-muted: 230 240 238;
+  --rgb-border: 197 217 213;
+  --rgb-border-strong: 107 142 136;
+  --rgb-fg: 15 36 38;
+  --rgb-muted-fg: 63 83 86;
+
+  --rgb-brand-400: 15 118 110;
+  --rgb-brand-500: 13 148 136;
+  --rgb-brand-600: 15 118 110;
+  --rgb-brand-700: 17 94 89;
+  --rgb-brand-900: 19 78 74;
+
+  --rgb-copper-400: 154 52 18;
+  --rgb-copper-500: 154 52 18;
+  --rgb-copper-600: 124 45 18;
+
+  --rgb-ocean-400: 3 105 161;
+  --rgb-ocean-500: 2 132 199;
+
+  --rgb-positive: 4 120 87;
+  --rgb-negative: 185 28 28;
+  --rgb-destructive: 220 38 38;
+  --rgb-warning: 146 64 14;
+
+  --color-background: #F4F8F7;
+  --color-card: #FFFFFF;
+  --color-muted: #E6F0EE;
+  --color-border: #C5D9D5;
+  --color-border-strong: #6B8E88;
+  --color-foreground: #0F2426;
+  --color-muted-foreground: #3F5356;
+
+  --color-primary: #0F766E;
+  --color-on-primary: #FFFFFF;
+  --color-primary-solid: #0F766E;
+  --color-on-primary-solid: #FFFFFF;
+
+  --color-secondary: #D9EAE7;
+  --color-on-secondary: #0F2426;
+
+  --color-accent: #9A3412;
+  --color-on-accent: #FFFFFF;
+
+  --color-positive: #047857;
+  --color-negative: #B91C1C;
+  --color-destructive: #DC2626;
+  --color-on-destructive: #FFFFFF;
+  --color-warning: #92400E;
+  --color-info: #0369A1;
+  --color-ring: #0F766E;
+
+  --chart-net-line: #9A3412;
+  --chart-grid: rgba(15, 36, 38, 0.10);
+  --chart-tick: #3F5356;
+}

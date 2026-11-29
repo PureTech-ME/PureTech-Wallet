@@ -3,7 +3,7 @@
  * Ensures 100% offline access by pre-caching core assets and third-party CDNs from first install
  */
 
-const CACHE_NAME = "puretech-wallet-cache-v25";
+const CACHE_NAME = "puretech-wallet-cache-v26";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
@@ -25,7 +25,7 @@ const CDN_ASSETS = [
   "https://cdn.tailwindcss.com",
   "https://cdn.jsdelivr.net/npm/chart.js@4.4.1",
   "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css",
-  "https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap"
+  "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fira+Code:wght@400;500;600;700&family=Readex+Pro:wght@300;400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
 ];
 
 // Install Event - Pre-cache core local files & best-effort pre-cache CDN libraries

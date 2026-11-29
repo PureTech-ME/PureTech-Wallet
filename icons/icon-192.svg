@@ -1,16 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192">
-  <defs>
-    <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#10b981" />
-      <stop offset="100%" stop-color="#047857" />
-    </linearGradient>
-  </defs>
-  <rect width="192" height="192" rx="42" fill="#090d16" />
-  <rect x="16" y="16" width="160" height="160" rx="36" fill="url(#grad)" />
-  <!-- Credit Card / Wallet Graphic -->
-  <rect x="36" y="52" width="120" height="88" rx="14" fill="#0f172a" opacity="0.95" stroke="#34d399" stroke-width="3" />
-  <rect x="36" y="72" width="120" height="18" fill="#1e293b" />
-  <rect x="52" y="104" width="32" height="18" rx="4" fill="#fbbf24" />
-  <circle cx="126" cy="113" r="10" fill="#10b981" opacity="0.8" />
-  <circle cx="138" cy="113" r="10" fill="#3b82f6" opacity="0.8" />
+  <rect width="192" height="192" rx="42" fill="#071316" />
+  <rect x="14" y="14" width="164" height="164" rx="34" fill="#0F2126" stroke="#213D44" stroke-width="3" />
+  <!-- Geometric Atlas Octagon Vault Frame -->
+  <polygon points="74,34 118,34 158,74 158,118 118,158 74,158 34,118 34,74" fill="none" stroke="#0F766E" stroke-width="6" stroke-linejoin="round" />
+  <!-- Cardinal Compass Axis -->
+  <line x1="96" y1="44" x2="96" y2="148" stroke="#213D44" stroke-width="2.5" stroke-linecap="round" />
+  <line x1="44" y1="96" x2="148" y2="96" stroke="#213D44" stroke-width="2.5" stroke-linecap="round" />
+  <!-- Inner Meridian Diamond -->
+  <polygon points="96,52 138,96 96,140 54,96" fill="#162D33" stroke="#2DD4BF" stroke-width="4" stroke-linejoin="round" />
+  <!-- Sovereign Copper Core -->
+  <polygon points="96,74 118,96 96,118 74,96" fill="#FB923C" />
+  <circle cx="96" cy="96" r="7" fill="#071316" />
 </svg>

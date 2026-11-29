@@ -33,21 +33,21 @@ function tr(arText, enText, esText) {
   return enText;
 }
 
-// Toast Notification helper
+// Toast Notification helper (Atlas Oasis)
 function showToast(message, type = "success") {
   const container = document.getElementById("toastContainer");
   if (!container) return;
   const toast = document.createElement("div");
-  toast.className = `toast-anim pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border text-xs font-bold shadow-2xl transition-all ${
-    type === "success" 
-      ? "bg-dark-900 border-brand-500/40 text-brand-300" 
-      : type === "error" 
-      ? "bg-dark-900 border-rose-500/40 text-rose-300" 
-      : "bg-dark-900 border-indigo-500/40 text-indigo-300"
-  }`;
+  const variantClasses = type === "success"
+    ? "border-[rgb(var(--rgb-positive)/0.45)] text-positive"
+    : type === "error"
+      ? "border-[rgb(var(--rgb-negative)/0.45)] text-negative"
+      : "border-[rgb(var(--rgb-brand-400)/0.45)] text-brand-400";
+  toast.className = `pointer-events-auto atlas-dialog flex items-center gap-2.5 px-4 py-3 text-xs font-bold ${variantClasses}`;
   const icon = type === "success" ? "fa-circle-check" : type === "error" ? "fa-circle-xmark" : "fa-circle-info";
   const iconEl = document.createElement("i");
-  iconEl.className = `fa-solid ${icon} text-sm`;
+  iconEl.className = `fa-solid ${icon} text-sm shrink-0`;
+  iconEl.setAttribute("aria-hidden", "true");
   const spanEl = document.createElement("span");
   spanEl.textContent = String(message ?? "");
   toast.appendChild(iconEl);
@@ -55,8 +55,66 @@ function showToast(message, type = "success") {
   container.appendChild(toast);
   setTimeout(() => {
     toast.style.opacity = "0";
-    setTimeout(() => toast.remove(), 300);
+    toast.style.transition = "opacity 220ms ease-out";
+    setTimeout(() => toast.remove(), 260);
   }, 3200);
+}
+
+// Accessible Modal Focus & Promise Cleanup Manager
+let activeConfirmCleanup = null;
+let activePwdCleanup = null;
+let activeCurrMigrateCleanup = null;
+const modalFocusReturnMap = new WeakMap();
+
+function getFocusableElements(container) {
+  if (!container) return [];
+  return [...container.querySelectorAll(
+    'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  )].filter(el => el.offsetParent !== null || el.getClientRects().length > 0);
+}
+
+function openAccessibleModal(modal, initialFocusEl = null) {
+  if (!modal) return;
+  if (document.activeElement && document.activeElement !== document.body && !modal.contains(document.activeElement)) {
+    modalFocusReturnMap.set(modal, document.activeElement);
+  }
+  modal.classList.remove("hidden");
+  requestAnimationFrame(() => {
+    if (initialFocusEl && typeof initialFocusEl.focus === "function") {
+      initialFocusEl.focus();
+    } else {
+      const focusables = getFocusableElements(modal);
+      if (focusables.length > 0) focusables[0].focus();
+    }
+  });
+}
+
+function closeAccessibleModal(modal) {
+  if (!modal || modal.classList.contains("hidden")) return;
+  modal.classList.add("hidden");
+  const opener = modalFocusReturnMap.get(modal);
+  if (opener && typeof opener.focus === "function" && opener.isConnected) {
+    opener.focus();
+  }
+  modalFocusReturnMap.delete(modal);
+}
+
+function dismissDialogById(modal) {
+  if (!modal) return;
+  if (modal.id === "pinLockScreen") return;
+  if (modal.id === "confirmModal" && typeof activeConfirmCleanup === "function") {
+    activeConfirmCleanup(false);
+    return;
+  }
+  if (modal.id === "passwordPromptModal" && typeof activePwdCleanup === "function") {
+    activePwdCleanup(null);
+    return;
+  }
+  if (modal.id === "currencyMigrateModal" && typeof activeCurrMigrateCleanup === "function") {
+    activeCurrMigrateCleanup("cancel");
+    return;
+  }
+  closeAccessibleModal(modal);
 }
 
 // Utility: Debounce function for 60fps responsive UI
@@ -88,8 +146,6 @@ function formatMoney(amount, forceRaw = false) {
 }
 
 // Custom Confirmation Dialog
-let activeConfirmCleanup = null;
-
 function requestConfirmation(title, message) {
   return new Promise((resolve) => {
     if (typeof activeConfirmCleanup === "function") {
@@ -104,11 +160,10 @@ function requestConfirmation(title, message) {
 
     titleEl.textContent = title;
     msgEl.textContent = message;
-    modal.classList.remove("hidden");
 
     const cleanup = (confirmed) => {
       activeConfirmCleanup = null;
-      modal.classList.add("hidden");
+      closeAccessibleModal(modal);
       btnOk.onclick = null;
       btnCancel.onclick = null;
       resolve(confirmed);
@@ -117,6 +172,7 @@ function requestConfirmation(title, message) {
     activeConfirmCleanup = cleanup;
     btnOk.onclick = () => cleanup(true);
     btnCancel.onclick = () => cleanup(false);
+    openAccessibleModal(modal, btnCancel);
   });
 }
 
@@ -148,8 +204,8 @@ function renderPagination(containerId, target, currentPage, totalItems, pageSize
 
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   if (totalItems <= pageSize) {
-    container.innerHTML = totalItems > 0 
-      ? `<div class="w-full flex items-center justify-between text-[11px] text-slate-500 font-mono py-1">
+    container.innerHTML = totalItems > 0
+      ? `<div class="w-full flex items-center justify-between text-xs text-subink font-mono py-1">
            <span>${(i18n[appState.settings.lang] || i18n.en).items_count?.replace("{count}", totalItems) || `(${totalItems} items)`}</span>
          </div>`
       : "";
@@ -172,41 +228,41 @@ function renderPagination(containerId, target, currentPage, totalItems, pageSize
     if (totalPages > 7) {
       if (p !== 1 && p !== totalPages && Math.abs(p - currentPage) > 1) {
         if (p === 2 || p === totalPages - 1) {
-          pageButtonsHtml += `<span class="px-1 text-slate-600 text-xs font-mono">...</span>`;
+          pageButtonsHtml += `<span class="px-1 text-subink text-xs font-mono">…</span>`;
         }
         continue;
       }
     }
     const isActive = p === currentPage;
     pageButtonsHtml += `
-      <button type="button" onclick="changePaginationPage('${target}', ${p})" class="px-2 py-0.5 rounded text-xs font-mono font-bold transition-all ${
-        isActive 
-          ? 'bg-brand-500 text-white shadow-sm' 
-          : 'bg-dark-950 hover:bg-slate-800 text-slate-400 hover:text-white border border-slate-800'
+      <button type="button" data-action="paginate" data-target="${target}" data-page="${p}" class="min-w-[28px] h-7 px-2 rounded-lg text-xs font-mono font-bold transition-colors ${
+        isActive
+          ? 'bg-brand-600 text-white'
+          : 'bg-well hover:border-[var(--color-border-strong)] text-subink hover:text-ink border border-hairline'
       }">${p}</button>
     `;
   }
 
   container.innerHTML = `
-    <div class="flex items-center gap-2 font-mono text-[11px] text-slate-400">
+    <div class="flex items-center gap-2 font-mono text-xs text-subink">
       <span>${infoText}</span>
-      <span class="text-slate-600">${countText}</span>
+      <span>${countText}</span>
     </div>
     <div class="flex items-center gap-1">
-      <button type="button" ${prevDisabled ? 'disabled' : ''} onclick="changePaginationPage('${target}', ${currentPage - 1})" 
-        class="px-2.5 py-0.5 rounded text-xs font-semibold transition-all ${
-          prevDisabled 
-            ? 'bg-dark-950 text-slate-600 border border-slate-800/60 cursor-not-allowed opacity-40' 
-            : 'bg-dark-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700'
+      <button type="button" ${prevDisabled ? 'disabled' : ''} data-action="paginate" data-target="${target}" data-page="${currentPage - 1}"
+        class="px-2.5 h-7 rounded-lg text-xs font-semibold transition-colors ${
+          prevDisabled
+            ? 'bg-well text-subink border border-hairline cursor-not-allowed opacity-45'
+            : 'bg-surface hover:bg-well text-ink border border-hairline'
         }">${dict.page_prev || 'Previous'}</button>
-      
+
       <div class="flex items-center gap-1">${pageButtonsHtml}</div>
 
-      <button type="button" ${nextDisabled ? 'disabled' : ''} onclick="changePaginationPage('${target}', ${currentPage + 1})" 
-        class="px-2.5 py-0.5 rounded text-xs font-semibold transition-all ${
-          nextDisabled 
-            ? 'bg-dark-950 text-slate-600 border border-slate-800/60 cursor-not-allowed opacity-40' 
-            : 'bg-dark-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700'
+      <button type="button" ${nextDisabled ? 'disabled' : ''} data-action="paginate" data-target="${target}" data-page="${currentPage + 1}"
+        class="px-2.5 h-7 rounded-lg text-xs font-semibold transition-colors ${
+          nextDisabled
+            ? 'bg-well text-subink border border-hairline cursor-not-allowed opacity-45'
+            : 'bg-surface hover:bg-well text-ink border border-hairline'
         }">${dict.page_next || 'Next'}</button>
     </div>
   `;
@@ -385,24 +441,41 @@ function calculateFinancials() {
 
   // Financial Health Intelligence Indicators
   const savingsRate = personalIncome > 0 ? ((personalNet / personalIncome) * 100) : 0;
-  
+
+  // Monthly Budget Cap always evaluates strictly against the active/target month (never cumulative all-time)
+  const targetBudgetMonth = curYM;
+  const budgetPeriodObligations = curMoExp;
+
   // Calculate monthly burn rate for emergency runway (selected month or average monthly obligations)
   const distinctObligationMonths = new Set(
     appState.personalObligations
       .map(o => (o.date || "").slice(0, 7))
       .filter(Boolean)
   ).size;
-  const avgMonthlyBurn = distinctObligationMonths > 0 
-    ? (allTimePersonalObligations / distinctObligationMonths) 
+  const avgMonthlyBurn = distinctObligationMonths > 0
+    ? (allTimePersonalObligations / distinctObligationMonths)
     : personalObligations;
   const monthlyBurn = personalObligations > 0 ? personalObligations : avgMonthlyBurn;
-  const rawRunway = monthlyBurn > 0 ? (liquidCash / monthlyBurn) : (liquidCash >= 0 ? 999 : -1);
-  const runwayMonths = rawRunway < 0 ? -1 : rawRunway;
+
+  let runwayMonths = null;
+  if (monthlyBurn > 0) {
+    const rawRunway = liquidCash / monthlyBurn;
+    runwayMonths = rawRunway < 0 ? -1 : rawRunway;
+  } else if (liquidCash > 0) {
+    runwayMonths = 999;
+  } else if (liquidCash < 0) {
+    runwayMonths = -1;
+  } else {
+    // Zero cash & zero monthly obligations -> neutral "No Data Yet" rather than misleading "Highly Secure"
+    runwayMonths = null;
+  }
 
   return {
     personalIncome,
     personalObligations,
     personalNet,
+    budgetPeriodObligations,
+    targetBudgetMonth,
     allTimePersonalIncome,
     allTimePersonalObligations,
     allTimePersonalNet,
@@ -446,10 +519,10 @@ function updateOnlineStatusUI() {
   const dict = i18n[lang] || i18n.en;
 
   if (navigator.onLine) {
-    if (dot) dot.className = "w-1.5 h-1.5 rounded-full bg-emerald-400 status-pulse me-1.5";
+    if (dot) dot.className = "w-2 h-2 rounded-full bg-[var(--color-positive)] shrink-0";
     if (text) text.textContent = dict.status_online || "Online";
   } else {
-    if (dot) dot.className = "w-1.5 h-1.5 rounded-full bg-amber-400 me-1.5";
+    if (dot) dot.className = "w-2 h-2 rounded-full bg-[var(--color-accent)] shrink-0";
     if (text) text.textContent = dict.status_offline || "100% Offline";
   }
 }
@@ -473,14 +546,17 @@ function updateThemeUI() {
   const isLight = appState?.settings?.theme === "light";
   const htmlEl = document.documentElement;
   const icon = document.getElementById("iconThemeToggle");
+  const meta = document.getElementById("metaThemeColor");
   if (isLight) {
     htmlEl.classList.remove("dark");
     htmlEl.classList.add("light-theme");
-    if (icon) icon.className = "fa-solid fa-moon text-xs text-indigo-600";
+    if (icon) icon.className = "fa-solid fa-moon text-sm text-brand-400";
+    if (meta) meta.setAttribute("content", "#F4F8F7");
   } else {
     htmlEl.classList.remove("light-theme");
     htmlEl.classList.add("dark");
-    if (icon) icon.className = "fa-solid fa-sun text-xs text-amber-400";
+    if (icon) icon.className = "fa-solid fa-sun text-sm text-copper";
+    if (meta) meta.setAttribute("content", "#071316");
   }
 }
 
@@ -494,7 +570,7 @@ function formatMoMBadge(elId, pct, invertGood = false) {
   const sign = pct >= 0 ? "+" : "";
   const arrow = pct >= 0 ? "▲" : "▼";
   const isGood = invertGood ? pct <= 0 : pct >= 0;
-  el.className = `text-[10px] font-mono font-bold ${isGood ? "text-emerald-400" : "text-rose-400"}`;
+  el.className = `text-[11px] font-mono font-bold ${isGood ? "text-positive" : "text-negative"}`;
   el.textContent = `${arrow} ${sign}${pct.toFixed(1)}% ${tr("عن الشهر السابق", "MoM", "MoM")}`;
 }
 
@@ -506,10 +582,13 @@ function updatePrivacyUI() {
   const dict = i18n[lang] || i18n.en;
 
   if (icon) {
-    icon.className = isPrivate ? "fa-solid fa-eye-slash text-xs text-amber-400" : "fa-solid fa-eye text-xs text-slate-300";
+    icon.className = isPrivate ? "fa-solid fa-eye-slash text-sm text-warning" : "fa-solid fa-eye text-sm text-subink";
   }
   if (btn) {
-    btn.setAttribute("title", isPrivate ? (dict.btn_privacy_show || "Show balances") : (dict.btn_privacy_hide || "Hide balances"));
+    const label = isPrivate ? (dict.btn_privacy_show || "Show balances") : (dict.btn_privacy_hide || "Hide balances");
+    btn.setAttribute("title", label);
+    btn.setAttribute("aria-label", label);
+    btn.setAttribute("aria-pressed", String(isPrivate));
   }
 }
 
@@ -542,11 +621,20 @@ function updateLanguageUI() {
     }
   });
 
+  document.querySelectorAll("[data-i18n-aria]").forEach((el) => {
+    const key = el.getAttribute("data-i18n-aria");
+    if (dict[key]) {
+      el.setAttribute("aria-label", dict[key]);
+    }
+  });
+
   document.querySelectorAll(".lang-btn").forEach((btn) => {
     if (btn.getAttribute("data-lang") === lang) {
-      btn.className = "lang-btn px-2.5 py-1 text-xs font-bold rounded-md transition-all bg-brand-500 text-white shadow-sm";
+      btn.className = "lang-btn px-2.5 py-1.5 text-xs font-bold rounded-lg transition-colors bg-brand-600 text-white";
+      btn.setAttribute("aria-pressed", "true");
     } else {
-      btn.className = "lang-btn px-2.5 py-1 text-xs font-bold rounded-md transition-all text-slate-300 hover:text-white";
+      btn.className = "lang-btn px-2.5 py-1.5 text-xs font-bold rounded-lg transition-colors text-subink hover:text-ink";
+      btn.setAttribute("aria-pressed", "false");
     }
   });
 
@@ -615,20 +703,46 @@ function renderAll() {
   formatMoMBadge("eqIncomeMoM", data.incomeMoM, false);
   formatMoMBadge("eqObligationsMoM", data.obligationsMoM, true);
 
+  // Toggle Demo Banner & Empty State Onboarding Launchpad
+  const demoBanner = document.getElementById("demoModeBanner");
+  if (demoBanner) {
+    if (appState.isDemoMode) demoBanner.classList.remove("hidden");
+    else demoBanner.classList.add("hidden");
+  }
+
+  const totalRecordCount =
+    (appState.personalIncomes?.length || 0) +
+    (appState.personalObligations?.length || 0) +
+    (appState.assets?.length || 0) +
+    (appState.creatorTransactions?.length || 0) +
+    (appState.freelanceTransactions?.length || 0) +
+    (appState.debts?.length || 0) +
+    (appState.savingsGoals?.length || 0) +
+    (appState.freelanceProjects?.length || 0);
+
+  const onboardingEl = document.getElementById("onboardingLaunchpad");
+  if (onboardingEl) {
+    if (totalRecordCount === 0) onboardingEl.classList.remove("hidden");
+    else onboardingEl.classList.add("hidden");
+  }
+
   // Financial Health Intelligence Indicators
   const dict = i18n[lang] || i18n.en;
   const kpiSavingsRateEl = document.getElementById("kpiSavingsRate");
   const savingsBadgeEl = document.getElementById("kpiSavingsBadge");
   if (kpiSavingsRateEl && savingsBadgeEl) {
     kpiSavingsRateEl.textContent = `${data.savingsRate.toFixed(1)}%`;
-    if (data.savingsRate >= 20) {
-      savingsBadgeEl.className = "px-2.5 py-1 rounded-md text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30";
+    if (data.personalIncome <= 0 && data.personalObligations <= 0) {
+      savingsBadgeEl.className = "px-3 py-1 rounded-full text-xs font-bold bg-well text-subink border border-hairline";
+      savingsBadgeEl.textContent = dict.badge_runway_none || "No Data Yet";
+    } else if (data.savingsRate >= 20) {
+      savingsBadgeEl.className = "px-3 py-1 rounded-full text-xs font-bold bg-positive-soft text-positive border";
       savingsBadgeEl.textContent = dict.badge_savings_high || "Excellent (>20%)";
     } else if (data.savingsRate >= 10) {
-      savingsBadgeEl.className = "px-2.5 py-1 rounded-md text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30";
+      savingsBadgeEl.className = "px-3 py-1 rounded-full text-xs font-bold bg-warning-soft text-warning border";
       savingsBadgeEl.textContent = dict.badge_savings_fair || "Moderate (10-20%)";
     } else {
-      savingsBadgeEl.className = "px-2.5 py-1 rounded-md text-[11px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30";
+      savingsBadgeEl.className = "px-3 py-1 rounded-full text-xs font-bold bg-negative-soft text-negative border";
       savingsBadgeEl.textContent = dict.badge_savings_low || "Low (<10%)";
     }
   }
@@ -636,24 +750,28 @@ function renderAll() {
   const runwayEl = document.getElementById("kpiEmergencyRunway");
   const runwayBadgeEl = document.getElementById("kpiRunwayBadge");
   if (runwayEl && runwayBadgeEl) {
-    if (data.runwayMonths < 0) {
+    if (data.runwayMonths === null) {
+      runwayEl.textContent = dict.runway_no_data || "Log income & expenses to measure";
+      runwayBadgeEl.className = "px-3 py-1 rounded-full text-xs font-bold bg-well text-subink border border-hairline shrink-0";
+      runwayBadgeEl.textContent = dict.badge_runway_none || "No Data Yet";
+    } else if (data.runwayMonths < 0) {
       runwayEl.textContent = dict.runway_deficit || "0 Months (Deficit)";
-      runwayBadgeEl.className = "px-2.5 py-1 rounded-md text-[11px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30";
+      runwayBadgeEl.className = "px-3 py-1 rounded-full text-xs font-bold bg-negative-soft text-negative border shrink-0";
       runwayBadgeEl.textContent = dict.badge_runway_low || "Critical (<3 mo)";
     } else if (data.runwayMonths >= 999) {
-      runwayEl.textContent = dict.runway_infinite || "Highly Secure";
-      runwayBadgeEl.className = "px-2.5 py-1 rounded-md text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30";
+      runwayEl.textContent = dict.runway_infinite || "Cash Cushion (Zero Burn)";
+      runwayBadgeEl.className = "px-3 py-1 rounded-full text-xs font-bold bg-positive-soft text-positive border shrink-0";
       runwayBadgeEl.textContent = dict.badge_runway_high || "Safe (>6 mo)";
     } else {
       runwayEl.textContent = `${data.runwayMonths.toFixed(1)} ${dict.runway_months || 'Months'}`;
       if (data.runwayMonths >= 6) {
-        runwayBadgeEl.className = "px-2.5 py-1 rounded-md text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30";
+        runwayBadgeEl.className = "px-3 py-1 rounded-full text-xs font-bold bg-positive-soft text-positive border shrink-0";
         runwayBadgeEl.textContent = dict.badge_runway_high || "Safe (>6 mo)";
       } else if (data.runwayMonths >= 3) {
-        runwayBadgeEl.className = "px-2.5 py-1 rounded-md text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30";
+        runwayBadgeEl.className = "px-3 py-1 rounded-full text-xs font-bold bg-warning-soft text-warning border shrink-0";
         runwayBadgeEl.textContent = dict.badge_runway_med || "Adequate (3-6 mo)";
       } else {
-        runwayBadgeEl.className = "px-2.5 py-1 rounded-md text-[11px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30";
+        runwayBadgeEl.className = "px-3 py-1 rounded-full text-xs font-bold bg-negative-soft text-negative border shrink-0";
         runwayBadgeEl.textContent = dict.badge_runway_low || "Critical (<3 mo)";
       }
     }
@@ -698,35 +816,35 @@ function renderAll() {
     savingsRateEl.textContent = `${rate}%`;
   }
 
-  // Monthly Spending Budget Cap & Progress Bar
+  // Monthly Spending Budget Cap & Progress Bar (Evaluated strictly against targetBudgetMonth)
   const budgetStatusText = document.getElementById("budgetStatusText");
   const budgetProgressBar = document.getElementById("budgetProgressBar");
   const budgetAlertBadge = document.getElementById("budgetAlertBadge");
 
   if (budgetStatusText && budgetProgressBar) {
     const budgetConfig = appState.monthlyBudget || { enabled: false, amount: 0 };
+    const spent = data.budgetPeriodObligations;
     if (budgetConfig.enabled && budgetConfig.amount > 0) {
-      const spent = data.personalObligations;
       const limit = budgetConfig.amount;
       const pct = Math.round((spent / limit) * 100);
 
-      budgetStatusText.textContent = `${formatMoney(spent)} / ${formatMoney(limit)} (${pct}%)`;
+      budgetStatusText.textContent = `[${data.targetBudgetMonth}] ${formatMoney(spent)} / ${formatMoney(limit)} (${pct}%)`;
       budgetProgressBar.style.width = `${Math.min(100, pct)}%`;
 
       if (pct > 100) {
-        budgetProgressBar.className = "h-full bg-rose-500 transition-all duration-500 rounded-full";
+        budgetProgressBar.className = "h-full bg-[var(--color-negative)] transition-[width] duration-300 rounded-full";
         if (budgetAlertBadge) budgetAlertBadge.classList.remove("hidden");
       } else if (pct >= 80) {
-        budgetProgressBar.className = "h-full bg-amber-500 transition-all duration-500 rounded-full";
+        budgetProgressBar.className = "h-full bg-[var(--color-warning)] transition-[width] duration-300 rounded-full";
         if (budgetAlertBadge) budgetAlertBadge.classList.add("hidden");
       } else {
-        budgetProgressBar.className = "h-full bg-emerald-500 transition-all duration-500 rounded-full";
+        budgetProgressBar.className = "h-full bg-[var(--color-positive)] transition-[width] duration-300 rounded-full";
         if (budgetAlertBadge) budgetAlertBadge.classList.add("hidden");
       }
     } else {
-      budgetStatusText.textContent = `${formatMoney(data.personalObligations)} (${(i18n[lang] || i18n.en).filter_all_time || 'No Limit Set'})`;
+      budgetStatusText.textContent = `[${data.targetBudgetMonth}] ${formatMoney(spent)}`;
       budgetProgressBar.style.width = "0%";
-      budgetProgressBar.className = "h-full bg-slate-700 transition-all duration-500 rounded-full";
+      budgetProgressBar.className = "h-full bg-hairline transition-[width] duration-300 rounded-full";
       if (budgetAlertBadge) budgetAlertBadge.classList.add("hidden");
     }
   }
@@ -761,7 +879,7 @@ function renderAll() {
 
   const incList = document.getElementById("incomesList");
   if (visibleIncomes.length === 0) {
-    incList.innerHTML = `<div class="p-6 text-center text-xs text-slate-500">${
+    incList.innerHTML = `<div class="p-6 text-center text-xs text-subink">${
       periodIncomes.length === 0
         ? tr('لا توجد مداخيل مسجلة في هذه الفترة', 'No incomes logged in this period', 'No hay ingresos registrados en este período')
         : tr('لا توجد نتائج مطابقة للبحث', 'No matching results', 'No hay resultados que coincidan')
@@ -770,29 +888,29 @@ function renderAll() {
     incList.innerHTML = pagedIncomes.map((inc) => {
       const catLabel = categoriesMap.personal_income[inc.category]?.[lang] || inc.category;
       return `
-        <div class="flex items-center justify-between p-3 rounded-xl bg-dark-900 border border-slate-800 hover:border-emerald-500/30 transition-all">
-          <div class="flex items-center gap-3">
-            <div class="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center text-xs">
+        <div class="flex items-center justify-between gap-2 p-3 rounded-xl atlas-well hover:border-[var(--color-border-strong)] transition-colors">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-positive-soft text-positive border flex items-center justify-center text-xs shrink-0" aria-hidden="true">
               <i class="fa-solid fa-arrow-down"></i>
             </div>
-            <div>
-              <h5 class="text-xs font-bold text-white">${escapeHtml(inc.title)}</h5>
-              <div class="flex items-center gap-2 text-[10px] text-slate-400 mt-0.5">
-                <span class="bg-dark-950 px-1.5 py-0.5 rounded border border-slate-800">${escapeHtml(catLabel)}</span>
-                <span>${inc.date}</span>
+            <div class="min-w-0">
+              <h5 class="text-xs font-bold text-ink truncate">${escapeHtml(inc.title)}</h5>
+              <div class="flex flex-wrap items-center gap-2 text-[11px] text-subink mt-0.5">
+                <span class="bg-surface px-1.5 py-0.5 rounded border border-hairline">${escapeHtml(catLabel)}</span>
+                <span class="font-mono">${inc.date}</span>
               </div>
             </div>
           </div>
-          <div class="flex items-center gap-2">
-            <div class="text-right">
-              <span class="text-xs font-mono font-bold text-emerald-400">+${formatMoney(inc.amount)}</span>
-              ${(inc.currency && inc.currency !== appState.settings.currency && inc.foreignAmount) ? `<span class="text-[10px] font-mono text-slate-400 block font-normal">(${inc.foreignAmount.toLocaleString('en-US')} ${inc.currency})</span>` : ''}
+          <div class="flex items-center gap-1.5 shrink-0">
+            <div class="text-end">
+              <span class="text-xs font-mono font-bold text-positive blur-sensitive num-tabular">+${formatMoney(inc.amount)}</span>
+              ${(inc.currency && inc.currency !== appState.settings.currency && inc.foreignAmount) ? `<span class="text-[10px] font-mono text-subink block font-normal">(${inc.foreignAmount.toLocaleString('en-US')} ${inc.currency})</span>` : ''}
             </div>
-            <button onclick="openEditPersonalTxModal('income', '${inc.id}')" aria-label="${tr('تعديل الدخل', 'Edit income', 'Editar ingreso')}" class="text-slate-500 hover:text-brand-400 transition-colors p-1" title="${tr('تعديل الدخل', 'Edit income', 'Editar ingreso')}">
-              <i class="fa-solid fa-pen-to-square text-xs"></i>
+            <button type="button" data-action="edit-personal" data-tx-type="income" data-id="${escapeHtml(inc.id)}" aria-label="${tr('تعديل الدخل', 'Edit income', 'Editar ingreso')}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-brand-400 hover:bg-surface transition-colors" title="${tr('تعديل الدخل', 'Edit income', 'Editar ingreso')}">
+              <i class="fa-solid fa-pen-to-square text-xs" aria-hidden="true"></i>
             </button>
-            <button onclick="deletePersonalIncome('${inc.id}')" aria-label="${tr('حذف الدخل', 'Delete income', 'Eliminar ingreso')}" class="text-slate-500 hover:text-rose-400 transition-colors p-1" title="${tr('حذف الدخل', 'Delete income', 'Eliminar ingreso')}">
-              <i class="fa-solid fa-trash-can text-xs"></i>
+            <button type="button" data-action="delete-income" data-id="${escapeHtml(inc.id)}" aria-label="${tr('حذف الدخل', 'Delete income', 'Eliminar ingreso')}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-negative hover:bg-surface transition-colors" title="${tr('حذف الدخل', 'Delete income', 'Eliminar ingreso')}">
+              <i class="fa-solid fa-trash-can text-xs" aria-hidden="true"></i>
             </button>
           </div>
         </div>
@@ -827,7 +945,7 @@ function renderAll() {
 
   const expList = document.getElementById("obligationsList");
   if (visibleObligations.length === 0) {
-    expList.innerHTML = `<div class="p-6 text-center text-xs text-slate-500">${
+    expList.innerHTML = `<div class="p-6 text-center text-xs text-subink">${
       periodObligations.length === 0
         ? tr('لا توجد التزامات مسجلة في هذه الفترة', 'No obligations logged in this period', 'No hay obligaciones registradas en este período')
         : tr('لا توجد نتائج مطابقة للبحث', 'No matching results', 'No hay resultados que coincidan')
@@ -836,29 +954,29 @@ function renderAll() {
     expList.innerHTML = pagedObligations.map((exp) => {
       const catLabel = categoriesMap.personal_expense[exp.category]?.[lang] || exp.category;
       return `
-        <div class="flex items-center justify-between p-3 rounded-xl bg-dark-900 border border-slate-800 hover:border-rose-500/30 transition-all">
-          <div class="flex items-center gap-3">
-            <div class="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-400 flex items-center justify-center text-xs">
+        <div class="flex items-center justify-between gap-2 p-3 rounded-xl atlas-well hover:border-[var(--color-border-strong)] transition-colors">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-negative-soft text-negative border flex items-center justify-center text-xs shrink-0" aria-hidden="true">
               <i class="fa-solid fa-arrow-up"></i>
             </div>
-            <div>
-              <h5 class="text-xs font-bold text-white">${escapeHtml(exp.title)}</h5>
-              <div class="flex items-center gap-2 text-[10px] text-slate-400 mt-0.5">
-                <span class="bg-dark-950 px-1.5 py-0.5 rounded border border-slate-800">${escapeHtml(catLabel)}</span>
-                <span>${exp.date}</span>
+            <div class="min-w-0">
+              <h5 class="text-xs font-bold text-ink truncate">${escapeHtml(exp.title)}</h5>
+              <div class="flex flex-wrap items-center gap-2 text-[11px] text-subink mt-0.5">
+                <span class="bg-surface px-1.5 py-0.5 rounded border border-hairline">${escapeHtml(catLabel)}</span>
+                <span class="font-mono">${exp.date}</span>
               </div>
             </div>
           </div>
-          <div class="flex items-center gap-2">
-            <div class="text-right">
-              <span class="text-xs font-mono font-bold text-rose-400">-${formatMoney(exp.amount)}</span>
-              ${(exp.currency && exp.currency !== appState.settings.currency && exp.foreignAmount) ? `<span class="text-[10px] font-mono text-slate-400 block font-normal">(${exp.foreignAmount.toLocaleString('en-US')} ${exp.currency})</span>` : ''}
+          <div class="flex items-center gap-1.5 shrink-0">
+            <div class="text-end">
+              <span class="text-xs font-mono font-bold text-negative blur-sensitive num-tabular">-${formatMoney(exp.amount)}</span>
+              ${(exp.currency && exp.currency !== appState.settings.currency && exp.foreignAmount) ? `<span class="text-[10px] font-mono text-subink block font-normal">(${exp.foreignAmount.toLocaleString('en-US')} ${exp.currency})</span>` : ''}
             </div>
-            <button onclick="openEditPersonalTxModal('expense', '${exp.id}')" aria-label="${tr('تعديل الالتزام', 'Edit obligation', 'Editar obligación')}" class="text-slate-500 hover:text-brand-400 transition-colors p-1" title="${tr('تعديل الالتزام', 'Edit obligation', 'Editar obligación')}">
-              <i class="fa-solid fa-pen-to-square text-xs"></i>
+            <button type="button" data-action="edit-personal" data-tx-type="expense" data-id="${escapeHtml(exp.id)}" aria-label="${tr('تعديل الالتزام', 'Edit obligation', 'Editar obligación')}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-brand-400 hover:bg-surface transition-colors" title="${tr('تعديل الالتزام', 'Edit obligation', 'Editar obligación')}">
+              <i class="fa-solid fa-pen-to-square text-xs" aria-hidden="true"></i>
             </button>
-            <button onclick="deletePersonalObligation('${exp.id}')" aria-label="${tr('حذف الالتزام', 'Delete obligation', 'Eliminar obligación')}" class="text-slate-500 hover:text-rose-400 transition-colors p-1" title="${tr('حذف الالتزام', 'Delete obligation', 'Eliminar obligación')}">
-              <i class="fa-solid fa-trash-can text-xs"></i>
+            <button type="button" data-action="delete-obligation" data-id="${escapeHtml(exp.id)}" aria-label="${tr('حذف الالتزام', 'Delete obligation', 'Eliminar obligación')}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-negative hover:bg-surface transition-colors" title="${tr('حذف الالتزام', 'Delete obligation', 'Eliminar obligación')}">
+              <i class="fa-solid fa-trash-can text-xs" aria-hidden="true"></i>
             </button>
           </div>
         </div>
@@ -872,9 +990,9 @@ function renderAll() {
   if (pIncBadgeContainer) {
     const pIncCats = appState.customPersonalCats?.income || [];
     pIncBadgeContainer.innerHTML = pIncCats.map((cat, idx) => `
-      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 text-xs">
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-positive-soft text-positive border text-xs font-medium">
         <span>${escapeHtml(cat)}</span>
-        <button type="button" data-pcat-idx="${idx}" data-pcat-type="income" aria-label="${tr('حذف التصنيف', 'Remove category', 'Eliminar categoría')}" class="btn-remove-personal-cat hover:text-rose-400 text-[10px]">&times;</button>
+        <button type="button" data-pcat-idx="${idx}" data-pcat-type="income" aria-label="${tr('حذف التصنيف', 'Remove category', 'Eliminar categoría')}" class="btn-remove-personal-cat hover:text-negative text-xs font-bold leading-none">&times;</button>
       </span>
     `).join("");
   }
@@ -883,9 +1001,9 @@ function renderAll() {
   if (pExpBadgeContainer) {
     const pExpCats = appState.customPersonalCats?.expense || [];
     pExpBadgeContainer.innerHTML = pExpCats.map((cat, idx) => `
-      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-300 border border-rose-500/20 text-xs">
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-negative-soft text-negative border text-xs font-medium">
         <span>${escapeHtml(cat)}</span>
-        <button type="button" data-pcat-idx="${idx}" data-pcat-type="expense" aria-label="${tr('حذف التصنيف', 'Remove category', 'Eliminar categoría')}" class="btn-remove-personal-cat hover:text-rose-400 text-[10px]">&times;</button>
+        <button type="button" data-pcat-idx="${idx}" data-pcat-type="expense" aria-label="${tr('حذف التصنيف', 'Remove category', 'Eliminar categoría')}" class="btn-remove-personal-cat hover:text-ink text-xs font-bold leading-none">&times;</button>
       </span>
     `).join("");
   }
@@ -911,7 +1029,7 @@ function renderAll() {
   const pagedAssets = visibleAssets.slice(astStart, astStart + astPageSize);
 
   if (visibleAssets.length === 0) {
-    assetsBody.innerHTML = `<tr><td colspan="6" class="text-center py-6 text-slate-500 text-xs">${
+    assetsBody.innerHTML = `<tr><td colspan="6" class="text-center py-6 text-subink text-xs">${
       appState.assets.length === 0
         ? tr('لا توجد أصول مسجلة حالياً', 'No assets registered yet', 'No hay activos registrados aún')
         : tr('لا توجد نتائج مطابقة للبحث', 'No matching results', 'No hay resultados que coincidan')
@@ -941,54 +1059,56 @@ function renderAll() {
       const roiPct = totalCost > 0 ? ((gainLoss / totalCost) * 100).toFixed(1) : 0;
 
       return `
-        <tr class="hover:bg-dark-900/50 transition-colors">
-          <td class="py-3 px-3 font-bold text-white flex items-center gap-2">
-            <i class="fa-solid fa-vault text-brand-400"></i>
-            <span>${escapeHtml(ast.name)}</span>
+        <tr class="hover:bg-well/60 transition-colors">
+          <td class="py-3 px-3 font-bold text-ink">
+            <div class="flex items-center gap-2">
+              <i class="fa-solid fa-vault text-brand-400 shrink-0" aria-hidden="true"></i>
+              <span>${escapeHtml(ast.name)}</span>
+            </div>
           </td>
           <td class="py-3 px-3">
-            <span class="bg-dark-950 text-slate-300 px-2 py-0.5 rounded-full border border-slate-800 text-[11px]">${escapeHtml(catLabel)}</span>
+            <span class="bg-well text-subink px-2.5 py-0.5 rounded-full border border-hairline text-xs">${escapeHtml(catLabel)}</span>
           </td>
           <td class="py-3 px-3">
             <div class="flex items-center gap-1.5">
-              ${isPrivate 
-                ? `<span class="font-mono text-slate-400 text-xs">••••••</span>`
-                : `<input type="number" step="0.01" min="0" value="${ast.quantity}" 
-                     onchange="updateAssetQtyInline('${ast.id}', this.value)"
-                     aria-label="Asset quantity"
-                     class="w-24 bg-dark-950 text-white font-mono px-2 py-1 rounded border border-slate-700 focus:border-brand-500 text-xs focus:outline-none">`
+              ${isPrivate
+                ? `<span class="font-mono text-subink text-xs">••••••</span>`
+                : `<input type="number" step="0.01" min="0" value="${ast.quantity}"
+                     data-inline-asset-qty="${escapeHtml(ast.id)}"
+                     aria-label="${escapeHtml(ast.name)} — ${tr('الكمية', 'Quantity', 'Cantidad')}"
+                     class="w-24 atlas-input font-mono px-2 py-1 text-xs">`
               }
-              <span class="text-[10px] text-slate-400 font-mono">${catMeta.unit || ''}</span>
+              <span class="text-xs text-subink font-mono">${catMeta.unit || ''}</span>
             </div>
           </td>
           <td class="py-3 px-3">
             ${isPrivate
-              ? `<span class="font-mono text-slate-400 text-xs">••••••</span>`
-              : (isLockedRate 
-                  ? `<div class="flex items-center gap-1 text-slate-300 font-mono text-xs"><i class="fa-solid fa-lock text-[10px] text-amber-400" title="Synced with global rate"></i> ${(unitPrice > 0 && unitPrice < 1) ? unitPrice.toFixed(3) : unitPrice.toFixed(2)}</div>` 
-                  : `<input type="number" step="0.01" min="0" value="${unitPrice}" 
-                      onchange="updateAssetPriceInline('${ast.id}', this.value)"
-                      aria-label="Asset unit price"
-                      class="w-28 bg-dark-950 text-white font-mono px-2 py-1 rounded border border-slate-700 focus:border-brand-500 text-xs focus:outline-none">`
+              ? `<span class="font-mono text-subink text-xs">••••••</span>`
+              : (isLockedRate
+                  ? `<div class="flex items-center gap-1.5 text-ink font-mono text-xs num-tabular"><i class="fa-solid fa-lock text-xs text-copper" title="${tr('مرتبط بالسعر العالمي', 'Synced with market rate', 'Sincronizado con tasa global')}" aria-hidden="true"></i> <span>${(unitPrice > 0 && unitPrice < 1) ? unitPrice.toFixed(3) : unitPrice.toFixed(2)}</span></div>`
+                  : `<input type="number" step="0.01" min="0" value="${unitPrice}"
+                      data-inline-asset-price="${escapeHtml(ast.id)}"
+                      aria-label="${escapeHtml(ast.name)} — ${tr('سعر الوحدة', 'Unit Price', 'Precio Unitario')}"
+                      class="w-28 atlas-input font-mono px-2 py-1 text-xs">`
                 )
             }
           </td>
           <td class="py-3 px-3">
-            <div class="font-mono font-bold text-amber-300 text-xs">${formatMoney(total)}</div>
+            <div class="font-mono font-bold text-copper text-xs blur-sensitive num-tabular">${formatMoney(total)}</div>
             ${totalCost > 0 && Math.abs(gainLoss) > 0.01 ? `
-              <div class="text-[10px] font-mono flex items-center gap-1 mt-0.5 ${gainLoss >= 0 ? 'text-emerald-400' : 'text-rose-400'}">
-                <i class="fa-solid ${gainLoss >= 0 ? 'fa-arrow-trend-up' : 'fa-arrow-trend-down'} text-[9px]"></i>
+              <div class="text-[11px] font-mono flex items-center gap-1 mt-0.5 ${gainLoss >= 0 ? 'text-positive' : 'text-negative'}">
+                <i class="fa-solid ${gainLoss >= 0 ? 'fa-arrow-trend-up' : 'fa-arrow-trend-down'} text-[10px]" aria-hidden="true"></i>
                 <span>${gainLoss >= 0 ? '+' : ''}${formatMoney(gainLoss)} ${isPrivate ? '' : `(${gainLoss >= 0 ? '+' : ''}${roiPct}%)`}</span>
               </div>
             ` : ''}
           </td>
-          <td class="py-3 px-3 text-end">
+          <td class="py-3 px-3 text-end no-print">
             <div class="flex items-center justify-end gap-1">
-              <button onclick="openEditAssetModal('${ast.id}')" aria-label="${tr('تعديل الأصل', 'Edit asset', 'Editar activo')}" class="text-slate-500 hover:text-brand-400 transition-colors p-1" title="${tr('تعديل الأصل', 'Edit asset', 'Editar activo')}">
-                <i class="fa-solid fa-pen-to-square text-xs"></i>
+              <button type="button" data-action="edit-asset" data-id="${escapeHtml(ast.id)}" aria-label="${tr('تعديل الأصل', 'Edit asset', 'Editar activo')}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-brand-400 hover:bg-well transition-colors" title="${tr('تعديل الأصل', 'Edit asset', 'Editar activo')}">
+                <i class="fa-solid fa-pen-to-square text-xs" aria-hidden="true"></i>
               </button>
-              <button onclick="deleteAsset('${ast.id}')" aria-label="${tr('حذف الأصل', 'Delete asset', 'Eliminar activo')}" class="text-slate-500 hover:text-rose-400 transition-colors p-1" title="${tr('حذف الأصل', 'Delete asset', 'Eliminar activo')}">
-                <i class="fa-solid fa-trash-can text-xs"></i>
+              <button type="button" data-action="delete-asset" data-id="${escapeHtml(ast.id)}" aria-label="${tr('حذف الأصل', 'Delete asset', 'Eliminar activo')}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-negative hover:bg-well transition-colors" title="${tr('حذف الأصل', 'Delete asset', 'Eliminar activo')}">
+                <i class="fa-solid fa-trash-can text-xs" aria-hidden="true"></i>
               </button>
             </div>
           </td>
@@ -1008,11 +1128,11 @@ function renderAll() {
 
   const chnGrid = document.getElementById("channelsGrid");
   if (appState.channels.length === 0) {
-    chnGrid.innerHTML = `<div class="col-span-full p-6 text-center text-xs text-slate-500">${tr('لا توجد قنوات مسجلة حالياً. اضغط قناة جديدة للبدء.', 'No channels added yet. Click New Channel to start.', 'No hay canales registrados aún. Haga clic en Nuevo Canal para comenzar.')}</div>`;
+    chnGrid.innerHTML = `<div class="col-span-full p-6 text-center text-xs text-subink">${tr('لا توجد قنوات مسجلة حالياً. اضغط قناة جديدة للبدء.', 'No channels added yet. Click New Channel to start.', 'No hay canales registrados aún. Haga clic en Nuevo Canal para comenzar.')}</div>`;
   } else {
     chnGrid.innerHTML = appState.channels.map((chn) => {
-      const meta = platformMeta[chn.platform] || { icon: "fa-solid fa-play", color: "text-slate-200", bg: "bg-slate-700/20" };
-      
+      const meta = platformMeta[chn.platform] || { icon: "fa-solid fa-play", color: "text-ink", bg: "bg-well" };
+
       let cRev = 0;
       let cExp = 0;
       const expCatBreakdown = {};
@@ -1033,50 +1153,50 @@ function renderAll() {
 
       const breakdownHtml = Object.keys(expCatBreakdown).map(catKey => {
         const label = categoriesMap.creator_expense[catKey]?.[lang] || catKey;
-        return `<span class="bg-dark-950 px-1.5 py-0.5 rounded text-[10px] text-slate-400 border border-slate-800">${escapeHtml(label)}: ${formatMoney(expCatBreakdown[catKey])}</span>`;
+        return `<span class="bg-surface px-2 py-0.5 rounded-lg text-[11px] text-subink border border-hairline">${escapeHtml(label)}: <span class="font-mono">${formatMoney(expCatBreakdown[catKey])}</span></span>`;
       }).join(" ");
 
       return `
-        <div class="bg-dark-900 border border-slate-800 rounded-xl p-4 space-y-3 relative hover:border-slate-700 transition-all">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2.5">
-              <div class="w-9 h-9 rounded-lg ${meta.bg} ${meta.color} flex items-center justify-center text-base">
+        <div class="atlas-well p-4 space-y-3 hover:border-[var(--color-border-strong)] transition-colors">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-9 h-9 rounded-lg ${meta.bg} ${meta.color} border flex items-center justify-center text-base shrink-0" aria-hidden="true">
                 <i class="${meta.icon}"></i>
               </div>
-              <div>
-                <h5 class="text-xs font-bold text-white">${escapeHtml(chn.name)}</h5>
-                <span class="text-[10px] uppercase font-bold text-slate-400">${chn.platform}</span>
+              <div class="min-w-0">
+                <h5 class="text-xs font-bold text-ink truncate">${escapeHtml(chn.name)}</h5>
+                <span class="text-[11px] uppercase font-bold text-subink">${escapeHtml(chn.platform)}</span>
               </div>
             </div>
-            <div class="flex items-center gap-1">
-              <button onclick="openEditChannelModal('${chn.id}')" aria-label="${tr('تعديل بيانات القناة', 'Edit Channel', 'Editar canal')}" class="text-slate-500 hover:text-brand-400 transition-colors p-1" title="${tr('تعديل بيانات القناة', 'Edit Channel', 'Editar canal')}">
-                <i class="fa-solid fa-pen-to-square text-xs"></i>
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" data-action="edit-channel" data-id="${escapeHtml(chn.id)}" aria-label="${tr('تعديل بيانات القناة', 'Edit Channel', 'Editar canal')}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-brand-400 hover:bg-surface transition-colors" title="${tr('تعديل بيانات القناة', 'Edit Channel', 'Editar canal')}">
+                <i class="fa-solid fa-pen-to-square text-xs" aria-hidden="true"></i>
               </button>
-              <button onclick="deleteChannel('${chn.id}')" aria-label="${tr('حذف القناة', 'Delete Channel', 'Eliminar canal')}" class="text-slate-600 hover:text-rose-400 transition-colors text-xs p-1" title="${tr('حذف القناة', 'Delete Channel', 'Eliminar canal')}">
-                <i class="fa-solid fa-trash-can"></i>
+              <button type="button" data-action="delete-channel" data-id="${escapeHtml(chn.id)}" aria-label="${tr('حذف القناة', 'Delete Channel', 'Eliminar canal')}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-negative hover:bg-surface transition-colors" title="${tr('حذف القناة', 'Delete Channel', 'Eliminar canal')}">
+                <i class="fa-solid fa-trash-can text-xs" aria-hidden="true"></i>
               </button>
             </div>
           </div>
 
-          <div class="grid grid-cols-3 gap-2 text-center bg-dark-950 p-2 rounded-lg border border-slate-850">
+          <div class="grid grid-cols-3 gap-2 text-center bg-surface p-2.5 rounded-xl border border-hairline">
             <div>
-              <span class="text-[10px] text-slate-400 block">${tr('الإيرادات', 'Revenue', 'Ingresos')}</span>
-              <span class="text-xs font-mono font-bold text-emerald-400">+${formatMoney(cRev)}</span>
+              <span class="text-[11px] text-subink block">${tr('الإيرادات', 'Revenue', 'Ingresos')}</span>
+              <span class="text-xs font-mono font-bold text-positive blur-sensitive num-tabular">+${formatMoney(cRev)}</span>
             </div>
             <div>
-              <span class="text-[10px] text-slate-400 block">${tr('التكاليف', 'Costs', 'Costos')}</span>
-              <span class="text-xs font-mono font-bold text-rose-400">-${formatMoney(cExp)}</span>
+              <span class="text-[11px] text-subink block">${tr('التكاليف', 'Costs', 'Costos')}</span>
+              <span class="text-xs font-mono font-bold text-negative blur-sensitive num-tabular">-${formatMoney(cExp)}</span>
             </div>
             <div>
-              <span class="text-[10px] text-slate-400 block">${tr('الصافي', 'Net', 'Neto')}</span>
-              <span class="text-xs font-mono font-bold ${cNet >= 0 ? 'text-brand-300' : 'text-rose-400'}">${formatMoney(cNet)}</span>
+              <span class="text-[11px] text-subink block">${tr('الصافي', 'Net', 'Neto')}</span>
+              <span class="text-xs font-mono font-bold ${cNet >= 0 ? 'text-brand-400' : 'text-negative'} blur-sensitive num-tabular">${formatMoney(cNet)}</span>
             </div>
           </div>
 
           ${breakdownHtml ? `
             <div class="pt-1">
-              <span class="text-[10px] text-slate-500 block mb-1 font-semibold">${tr('تفاصيل الإنتاج:', 'Production breakdown:', 'Desglose de producción:')}</span>
-              <div class="flex flex-wrap gap-1">${breakdownHtml}</div>
+              <span class="text-[11px] text-subink block mb-1.5 font-semibold">${tr('تفاصيل الإنتاج:', 'Production breakdown:', 'Desglose de producción:')}</span>
+              <div class="flex flex-wrap gap-1.5">${breakdownHtml}</div>
             </div>
           ` : ''}
         </div>
@@ -1088,10 +1208,10 @@ function renderAll() {
   const modalChanSelect = document.getElementById("creatorTxChannelSelect");
   const currentFilter = filterSelect.value || "all";
 
-  const channelOptionsHtml = appState.channels.map(c => `<option value="${c.id}">${escapeHtml(c.name)} (${c.platform})</option>`).join("");
-  modalChanSelect.innerHTML = channelOptionsHtml || `<option value="">No channels available</option>`;
+  const channelOptionsHtml = appState.channels.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} (${escapeHtml(c.platform)})</option>`).join("");
+  modalChanSelect.innerHTML = channelOptionsHtml || `<option value="">${escapeHtml(dict.no_channels_available || "No channels registered yet")}</option>`;
 
-  filterSelect.innerHTML = `<option value="all">${i18n[lang].opt_all_channels}</option>` + channelOptionsHtml;
+  filterSelect.innerHTML = `<option value="all">${dict.opt_all_channels}</option>` + channelOptionsHtml;
   filterSelect.value = currentFilter;
 
   const creatorTxList = document.getElementById("creatorTxList");
@@ -1125,7 +1245,7 @@ function renderAll() {
   const pagedCreatorTx = filteredCreatorTx.slice(crtStart, crtStart + crtPageSize);
 
   if (filteredCreatorTx.length === 0) {
-    creatorTxList.innerHTML = `<div class="p-4 text-center text-xs text-slate-500">${
+    creatorTxList.innerHTML = `<div class="p-4 text-center text-xs text-subink">${
       baseCreatorTx.length === 0
         ? tr('لا توجد معاملات مسجلة', 'No transactions recorded', 'No hay transacciones registradas')
         : tr('لا توجد نتائج مطابقة للبحث', 'No matching results', 'No hay resultados que coincidan')
@@ -1133,39 +1253,46 @@ function renderAll() {
   } else {
     creatorTxList.innerHTML = pagedCreatorTx.map(tx => {
       const chn = appState.channels.find(c => c.id === tx.channelId);
-      const chnName = chn ? chn.name : "Channel";
+      const chnName = chn ? chn.name : tr("قناة", "Channel", "Canal");
       const isRev = tx.flow === "revenue";
-      const catLabel = isRev 
+      const isPending = tx.status === "pending";
+      const catLabel = isRev
         ? (categoriesMap.creator_revenue[tx.category]?.[lang] || tx.category)
         : (categoriesMap.creator_expense[tx.category]?.[lang] || tx.category);
 
       return `
-        <div class="flex items-center justify-between p-2.5 rounded-lg bg-dark-900 border border-slate-800 text-xs">
-          <div class="flex items-center gap-2">
-            <span class="w-2 h-2 rounded-full ${isRev ? 'bg-emerald-400' : 'bg-rose-400'}"></span>
-            <div>
-              <span class="font-bold text-white">${escapeHtml(tx.title)}</span>
-              <div class="flex items-center gap-2 text-[10px] text-slate-400 mt-0.5">
-                <span class="text-brand-300 font-semibold">${escapeHtml(chnName)}</span>
-                <span>•</span>
+        <div class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 p-3 rounded-xl atlas-well text-xs hover:border-[var(--color-border-strong)] transition-colors">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0 ${isRev ? 'bg-[var(--color-positive)]' : 'bg-[var(--color-negative)]'}" aria-hidden="true"></span>
+            <div class="min-w-0">
+              <span class="font-bold text-ink block truncate">${escapeHtml(tx.title)}</span>
+              <div class="flex flex-wrap items-center gap-2 text-[11px] text-subink mt-0.5">
+                <span class="text-brand-400 font-semibold">${escapeHtml(chnName)}</span>
+                <span aria-hidden="true">•</span>
                 <span>${escapeHtml(catLabel)}</span>
-                <span>•</span>
-                <span>${tx.date}</span>${tx.status === "pending" ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[9px] font-bold">${tr("قيد التحصيل", "Pending", "Pendiente")}</span>` : ""}
+                <span aria-hidden="true">•</span>
+                <span class="font-mono">${tx.date}</span>
+                ${isPending ? `<span class="px-2 py-0.5 rounded-full bg-warning-soft text-warning border text-[10px] font-bold">${dict.status_pending}</span>` : ""}
               </div>
             </div>
           </div>
-          <div class="flex items-center gap-1.5">
-            <div class="text-right">
-              <span class="font-mono font-bold ${isRev ? 'text-emerald-400' : 'text-rose-400'}">
+          <div class="flex items-center gap-1.5 shrink-0 ms-auto">
+            <div class="text-end">
+              <span class="font-mono font-bold ${isRev ? 'text-positive' : 'text-negative'} blur-sensitive num-tabular">
                 ${isRev ? '+' : '-'}${formatMoney(tx.amount)}
               </span>
-              ${(tx.currency && tx.currency !== appState.settings.currency && tx.foreignAmount) ? `<span class="text-[10px] font-mono text-slate-400 block font-normal">(${tx.foreignAmount.toLocaleString('en-US')} ${tx.currency})</span>` : ''}
+              ${(tx.currency && tx.currency !== appState.settings.currency && tx.foreignAmount) ? `<span class="text-[10px] font-mono text-subink block font-normal">(${tx.foreignAmount.toLocaleString('en-US')} ${tx.currency})</span>` : ''}
             </div>
-            <button onclick="openEditCreatorTxModal('${tx.id}')" aria-label="${tr('تعديل المعاملة', 'Edit transaction', 'Editar transacción')}" class="text-slate-500 hover:text-brand-400 transition-colors p-1" title="${tr('تعديل المعاملة', 'Edit transaction', 'Editar transacción')}">
-              <i class="fa-solid fa-pen-to-square text-xs"></i>
+            ${isPending ? `
+              <button type="button" data-action="mark-creator-paid" data-id="${escapeHtml(tx.id)}" class="px-2.5 py-1 rounded-lg bg-positive-soft hover:bg-[rgb(var(--rgb-positive)/0.22)] text-positive border text-[11px] font-bold transition-colors" title="${dict.btn_mark_paid}">
+                <i class="fa-solid fa-check me-1" aria-hidden="true"></i>${dict.btn_mark_paid}
+              </button>
+            ` : ''}
+            <button type="button" data-action="edit-creator-tx" data-id="${escapeHtml(tx.id)}" aria-label="${tr('تعديل المعاملة', 'Edit transaction', 'Editar transacción')}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-brand-400 hover:bg-surface transition-colors" title="${tr('تعديل المعاملة', 'Edit transaction', 'Editar transacción')}">
+              <i class="fa-solid fa-pen-to-square text-xs" aria-hidden="true"></i>
             </button>
-            <button onclick="deleteCreatorTx('${tx.id}')" aria-label="${tr('حذف المعاملة', 'Delete transaction', 'Eliminar transacción')}" class="text-slate-500 hover:text-rose-400 transition-colors p-1" title="${tr('حذف المعاملة', 'Delete transaction', 'Eliminar transacción')}">
-              <i class="fa-solid fa-trash-can text-xs"></i>
+            <button type="button" data-action="delete-creator-tx" data-id="${escapeHtml(tx.id)}" aria-label="${tr('حذف المعاملة', 'Delete transaction', 'Eliminar transacción')}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-negative hover:bg-surface transition-colors" title="${tr('حذف المعاملة', 'Delete transaction', 'Eliminar transacción')}">
+              <i class="fa-solid fa-trash-can text-xs" aria-hidden="true"></i>
             </button>
           </div>
         </div>
@@ -1183,17 +1310,17 @@ function renderAll() {
 
   const flIncBadgeContainer = document.getElementById("flIncomeCatsBadges");
   flIncBadgeContainer.innerHTML = appState.freelanceCats.income.map((cat, idx) => `
-    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 text-xs">
+    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-positive-soft text-positive border text-xs font-medium">
       <span>${escapeHtml(cat)}</span>
-      <button type="button" data-cat-idx="${idx}" data-cat-type="income" aria-label="${tr('حذف التصنيف', 'Remove category', 'Eliminar categoría')}" class="btn-remove-fl-cat hover:text-rose-400 text-[10px]">&times;</button>
+      <button type="button" data-cat-idx="${idx}" data-cat-type="income" aria-label="${tr('حذف التصنيف', 'Remove category', 'Eliminar categoría')}" class="btn-remove-fl-cat hover:text-negative text-xs font-bold leading-none">&times;</button>
     </span>
   `).join("");
 
   const flExpBadgeContainer = document.getElementById("flExpenseCatsBadges");
   flExpBadgeContainer.innerHTML = appState.freelanceCats.expense.map((cat, idx) => `
-    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-300 border border-rose-500/20 text-xs">
+    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-negative-soft text-negative border text-xs font-medium">
       <span>${escapeHtml(cat)}</span>
-      <button type="button" data-cat-idx="${idx}" data-cat-type="expense" aria-label="${tr('حذف التصنيف', 'Remove category', 'Eliminar categoría')}" class="btn-remove-fl-cat hover:text-rose-400 text-[10px]">&times;</button>
+      <button type="button" data-cat-idx="${idx}" data-cat-type="expense" aria-label="${tr('حذف التصنيف', 'Remove category', 'Eliminar categoría')}" class="btn-remove-fl-cat hover:text-ink text-xs font-bold leading-none">&times;</button>
     </span>
   `).join("");
 
@@ -1217,7 +1344,7 @@ function renderAll() {
   const pagedFreelanceTx = periodFreelanceTxList.slice(flStart, flStart + flPageSize);
 
   if (periodFreelanceTxList.length === 0) {
-    flLedger.innerHTML = `<div class="p-6 text-center text-xs text-slate-500">${
+    flLedger.innerHTML = `<div class="p-6 text-center text-xs text-subink">${
       rawPeriodFreelanceTx.length === 0
         ? tr('لا توجد معاملات مسجلة في مساحة العمل الحر', 'No freelance records logged yet', 'No hay registros de trabajo freelance aún')
         : tr('لا توجد نتائج مطابقة للبحث', 'No matching results', 'No hay resultados que coincidan')
@@ -1225,32 +1352,39 @@ function renderAll() {
   } else {
     flLedger.innerHTML = pagedFreelanceTx.map(tx => {
       const isInc = tx.flow === "income";
+      const isPending = tx.status === "pending";
       return `
-        <div class="flex items-center justify-between p-3 rounded-xl bg-dark-900 border border-slate-800 hover:border-indigo-500/30 transition-all text-xs">
-          <div class="flex items-center gap-3">
-            <div class="w-8 h-8 rounded-lg ${isInc ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400'} flex items-center justify-center">
-              <i class="fa-solid ${isInc ? 'fa-arrow-down-left' : 'fa-arrow-up-right'}"></i>
+        <div class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 p-3 rounded-xl atlas-well hover:border-[var(--color-border-strong)] transition-colors text-xs">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-8 h-8 rounded-lg ${isInc ? 'bg-positive-soft text-positive' : 'bg-negative-soft text-negative'} border flex items-center justify-center shrink-0" aria-hidden="true">
+              <i class="fa-solid ${isInc ? 'fa-arrow-down' : 'fa-arrow-up'}"></i>
             </div>
-            <div>
-              <h5 class="font-bold text-white">${escapeHtml(tx.title)}</h5>
-              <div class="flex items-center gap-2 text-[10px] text-slate-400 mt-0.5">
-                <span class="bg-dark-950 px-1.5 py-0.5 rounded border border-slate-800">${escapeHtml(tx.category)}</span>
-                <span>${tx.date}</span>${tx.status === "pending" ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[9px] font-bold">${tr("قيد التحصيل", "Pending", "Pendiente")}</span>` : ""}
+            <div class="min-w-0">
+              <h5 class="font-bold text-ink truncate">${escapeHtml(tx.title)}</h5>
+              <div class="flex flex-wrap items-center gap-2 text-[11px] text-subink mt-0.5">
+                <span class="bg-surface px-1.5 py-0.5 rounded border border-hairline">${escapeHtml(tx.category)}</span>
+                <span class="font-mono">${tx.date}</span>
+                ${isPending ? `<span class="px-2 py-0.5 rounded-full bg-warning-soft text-warning border text-[10px] font-bold">${dict.status_pending}</span>` : ""}
               </div>
             </div>
           </div>
-          <div class="flex items-center gap-2">
-            <div class="text-right">
-              <span class="font-mono font-bold ${isInc ? 'text-emerald-400' : 'text-rose-400'}">
+          <div class="flex items-center gap-1.5 shrink-0 ms-auto">
+            <div class="text-end">
+              <span class="font-mono font-bold ${isInc ? 'text-positive' : 'text-negative'} blur-sensitive num-tabular">
                 ${isInc ? '+' : '-'}${formatMoney(tx.amount)}
               </span>
-              ${(tx.currency && tx.currency !== appState.settings.currency && tx.foreignAmount) ? `<span class="text-[10px] font-mono text-slate-400 block font-normal">(${tx.foreignAmount.toLocaleString('en-US')} ${tx.currency})</span>` : ''}
+              ${(tx.currency && tx.currency !== appState.settings.currency && tx.foreignAmount) ? `<span class="text-[10px] font-mono text-subink block font-normal">(${tx.foreignAmount.toLocaleString('en-US')} ${tx.currency})</span>` : ''}
             </div>
-            <button onclick="openEditFreelanceTxModal('${tx.id}')" aria-label="${tr('تعديل المعاملة', 'Edit transaction', 'Editar transacción')}" class="text-slate-500 hover:text-indigo-400 transition-colors p-1" title="${tr('تعديل المعاملة', 'Edit transaction', 'Editar transacción')}">
-              <i class="fa-solid fa-pen-to-square text-xs"></i>
+            ${isPending ? `
+              <button type="button" data-action="mark-fl-paid" data-id="${escapeHtml(tx.id)}" class="px-2.5 py-1 rounded-lg bg-positive-soft hover:bg-[rgb(var(--rgb-positive)/0.22)] text-positive border text-[11px] font-bold transition-colors" title="${dict.btn_mark_paid}">
+                <i class="fa-solid fa-check me-1" aria-hidden="true"></i>${dict.btn_mark_paid}
+              </button>
+            ` : ''}
+            <button type="button" data-action="edit-fl-tx" data-id="${escapeHtml(tx.id)}" aria-label="${tr('تعديل المعاملة', 'Edit transaction', 'Editar transacción')}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-brand-400 hover:bg-surface transition-colors" title="${tr('تعديل المعاملة', 'Edit transaction', 'Editar transacción')}">
+              <i class="fa-solid fa-pen-to-square text-xs" aria-hidden="true"></i>
             </button>
-            <button onclick="deleteFreelanceTx('${tx.id}')" aria-label="${tr('حذف المعاملة', 'Delete transaction', 'Eliminar transacción')}" class="text-slate-500 hover:text-rose-400 transition-colors p-1" title="${tr('حذف المعاملة', 'Delete transaction', 'Eliminar transacción')}">
-              <i class="fa-solid fa-trash-can text-xs"></i>
+            <button type="button" data-action="delete-fl-tx" data-id="${escapeHtml(tx.id)}" aria-label="${tr('حذف المعاملة', 'Delete transaction', 'Eliminar transacción')}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-negative hover:bg-surface transition-colors" title="${tr('حذف المعاملة', 'Delete transaction', 'Eliminar transacción')}">
+              <i class="fa-solid fa-trash-can text-xs" aria-hidden="true"></i>
             </button>
           </div>
         </div>
@@ -1272,7 +1406,7 @@ function renderAll() {
   if (debtsListEl) {
     const debts = appState.debts || [];
     if (debts.length === 0) {
-      debtsListEl.innerHTML = `<div class="col-span-full p-6 text-center text-xs text-slate-500">${tr('لا توجد ديون أو أقساط مسجلة حالياً', 'No debts or installments logged yet', 'No hay deudas registradas aún')}</div>`;
+      debtsListEl.innerHTML = `<div class="col-span-full p-6 text-center text-xs text-subink">${tr('لا توجد ديون أو أقساط مسجلة حالياً', 'No debts or installments logged yet', 'No hay deudas registradas aún')}</div>`;
     } else {
       debtsListEl.innerHTML = debts.map(d => {
         const rem = Math.max(0, Number(d.totalAmount || 0) - Number(d.paidAmount || 0));
@@ -1280,33 +1414,33 @@ function renderAll() {
         const remInst = Math.max(0, Number(d.totalInstallments || 1) - Number(d.paidInstallments || 0));
         const isOwedToMe = d.direction === "owed_to_me";
         return `
-          <div class="bg-dark-900 border border-slate-800 rounded-xl p-4 space-y-3">
+          <div class="atlas-well p-4 space-y-3 hover:border-[var(--color-border-strong)] transition-colors">
             <div class="flex items-start justify-between gap-2">
-              <div>
-                <span class="text-[10px] px-2 py-0.5 rounded-full font-bold ${isOwedToMe ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'}">
+              <div class="min-w-0">
+                <span class="text-[11px] px-2.5 py-0.5 rounded-full font-bold border ${isOwedToMe ? 'bg-positive-soft text-positive' : 'bg-negative-soft text-negative'}">
                   ${isOwedToMe ? tr('مستحق لك (+)', 'Owed To You (+)', 'Por Cobrar (+)') : tr('التزام عليك (-)', 'Owed By You (-)', 'Por Pagar (-)')}
                 </span>
-                <h5 class="text-xs font-bold text-white mt-1.5">${escapeHtml(d.title)}</h5>
-                ${d.party ? `<p class="text-[11px] text-slate-400">${escapeHtml(d.party)}</p>` : ''}
+                <h5 class="text-xs font-bold text-ink mt-2 truncate">${escapeHtml(d.title)}</h5>
+                ${d.party ? `<p class="text-[11px] text-subink truncate">${escapeHtml(d.party)}</p>` : ''}
               </div>
-              <div class="flex items-center gap-1">
-                ${rem > 0 ? `<button onclick="payDebtInstallment('${d.id}')" class="px-2 py-1 rounded bg-brand-500/20 hover:bg-brand-500 text-brand-300 hover:text-white text-[10px] font-bold transition-all" title="${tr('سداد قسط', 'Pay Installment', 'Pagar Cuota')}"><i class="fa-solid fa-check"></i> ${tr('قسط', 'Pay', 'Pagar')}</button>` : ''}
-                <button onclick="openEditDebtModal('${d.id}')" class="text-slate-500 hover:text-brand-400 p-1"><i class="fa-solid fa-pen-to-square text-xs"></i></button>
-                <button onclick="deleteDebt('${d.id}')" class="text-slate-500 hover:text-rose-400 p-1"><i class="fa-solid fa-trash-can text-xs"></i></button>
+              <div class="flex items-center gap-1 shrink-0">
+                ${rem > 0 ? `<button type="button" data-action="pay-debt" data-id="${escapeHtml(d.id)}" class="px-2.5 py-1 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-bold transition-colors" title="${dict.btn_pay_installment}"><i class="fa-solid fa-check me-1" aria-hidden="true"></i>${dict.btn_pay_installment}</button>` : ''}
+                <button type="button" data-action="edit-debt" data-id="${escapeHtml(d.id)}" aria-label="${dict.aria_edit_item}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-brand-400 hover:bg-surface transition-colors"><i class="fa-solid fa-pen-to-square text-xs" aria-hidden="true"></i></button>
+                <button type="button" data-action="delete-debt" data-id="${escapeHtml(d.id)}" aria-label="${dict.aria_delete_item}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-negative hover:bg-surface transition-colors"><i class="fa-solid fa-trash-can text-xs" aria-hidden="true"></i></button>
               </div>
             </div>
-            <div class="grid grid-cols-3 gap-2 text-center bg-dark-950 p-2 rounded-lg border border-slate-800 text-[11px] font-mono">
-              <div><span class="text-slate-400 block text-[10px]">${tr('الإجمالي', 'Total', 'Total')}</span><strong class="text-white">${formatMoney(d.totalAmount)}</strong></div>
-              <div><span class="text-slate-400 block text-[10px]">${tr('المدفوع', 'Paid', 'Pagado')}</span><strong class="text-emerald-400">${formatMoney(d.paidAmount)}</strong></div>
-              <div><span class="text-slate-400 block text-[10px]">${tr('المتبقي', 'Remaining', 'Restante')}</span><strong class="text-rose-400">${formatMoney(rem)}</strong></div>
+            <div class="grid grid-cols-3 gap-2 text-center bg-surface p-2.5 rounded-xl border border-hairline text-xs font-mono">
+              <div><span class="text-subink font-sans block text-[11px]">${tr('الإجمالي', 'Total', 'Total')}</span><strong class="text-ink num-tabular blur-sensitive">${formatMoney(d.totalAmount)}</strong></div>
+              <div><span class="text-subink font-sans block text-[11px]">${tr('المدفوع', 'Paid', 'Pagado')}</span><strong class="text-positive num-tabular blur-sensitive">${formatMoney(d.paidAmount)}</strong></div>
+              <div><span class="text-subink font-sans block text-[11px]">${tr('المتبقي', 'Remaining', 'Restante')}</span><strong class="text-negative num-tabular blur-sensitive">${formatMoney(rem)}</strong></div>
             </div>
-            <div class="space-y-1">
-              <div class="flex justify-between text-[10px] text-slate-400 font-mono">
-                <span>${tr('الأقساط المتبقية:', 'Remaining Installments:', 'Cuotas restantes:')} <strong class="text-white">${remInst} / ${d.totalInstallments}</strong></span>
+            <div class="space-y-1.5">
+              <div class="flex justify-between text-[11px] text-subink font-mono">
+                <span class="font-sans">${tr('الأقساط المتبقية:', 'Remaining Installments:', 'Cuotas restantes:')} <strong class="text-ink font-mono">${remInst} / ${d.totalInstallments}</strong></span>
                 <span>${pct}%</span>
               </div>
-              <div class="w-full bg-dark-950 h-2 rounded-full overflow-hidden border border-slate-800">
-                <div class="h-full ${isOwedToMe ? 'bg-emerald-500' : 'bg-rose-500'} rounded-full" style="width:${pct}%"></div>
+              <div class="w-full bg-surface h-2 rounded-full overflow-hidden border border-hairline">
+                <div class="h-full ${isOwedToMe ? 'bg-[var(--color-positive)]' : 'bg-[var(--color-negative)]'} rounded-full" style="width:${pct}%"></div>
               </div>
             </div>
           </div>
@@ -1320,38 +1454,38 @@ function renderAll() {
   if (goalsGridEl) {
     const goals = appState.savingsGoals || [];
     if (goals.length === 0) {
-      goalsGridEl.innerHTML = `<div class="col-span-full p-6 text-center text-xs text-slate-500">${tr('لا توجد أهداف ادخار مسجلة بعد', 'No savings goals created yet', 'No hay metas de ahorro aún')}</div>`;
+      goalsGridEl.innerHTML = `<div class="col-span-full p-6 text-center text-xs text-subink">${tr('لا توجد أهداف ادخار مسجلة بعد', 'No savings goals created yet', 'No hay metas de ahorro aún')}</div>`;
     } else {
       goalsGridEl.innerHTML = goals.map(g => {
         const pct = g.targetAmount > 0 ? Math.min(100, Math.round((g.savedAmount / g.targetAmount) * 100)) : 0;
         const rem = Math.max(0, Number(g.targetAmount || 0) - Number(g.savedAmount || 0));
         return `
-          <div class="bg-dark-900 border border-slate-800 rounded-xl p-4 space-y-3">
-            <div class="flex items-start justify-between">
-              <div>
-                <h5 class="text-xs font-bold text-white">${escapeHtml(g.title)}</h5>
-                ${g.targetDate ? `<span class="text-[10px] text-slate-400 font-mono">${g.targetDate}</span>` : ''}
+          <div class="atlas-well p-4 space-y-3 hover:border-[var(--color-border-strong)] transition-colors">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <h5 class="text-xs font-bold text-ink truncate">${escapeHtml(g.title)}</h5>
+                ${g.targetDate ? `<span class="text-[11px] text-subink font-mono">${g.targetDate}</span>` : ''}
               </div>
-              <div class="flex items-center gap-1">
-                <button onclick="openEditGoalModal('${g.id}')" class="text-slate-500 hover:text-emerald-400 p-1"><i class="fa-solid fa-pen-to-square text-xs"></i></button>
-                <button onclick="deleteGoal('${g.id}')" class="text-slate-500 hover:text-rose-400 p-1"><i class="fa-solid fa-trash-can text-xs"></i></button>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" data-action="edit-goal" data-id="${escapeHtml(g.id)}" aria-label="${dict.aria_edit_item}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-brand-400 hover:bg-surface transition-colors"><i class="fa-solid fa-pen-to-square text-xs" aria-hidden="true"></i></button>
+                <button type="button" data-action="delete-goal" data-id="${escapeHtml(g.id)}" aria-label="${dict.aria_delete_item}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-negative hover:bg-surface transition-colors"><i class="fa-solid fa-trash-can text-xs" aria-hidden="true"></i></button>
               </div>
             </div>
             <div class="flex justify-between items-baseline text-xs font-mono">
-              <span class="text-emerald-400 font-bold">${formatMoney(g.savedAmount)}</span>
-              <span class="text-slate-400 text-[11px]">/ ${formatMoney(g.targetAmount)} (${pct}%)</span>
+              <span class="text-positive font-bold blur-sensitive num-tabular">${formatMoney(g.savedAmount)}</span>
+              <span class="text-subink text-[11px] blur-sensitive num-tabular">/ ${formatMoney(g.targetAmount)} (${pct}%)</span>
             </div>
-            <div class="w-full bg-dark-950 h-2.5 rounded-full overflow-hidden border border-slate-800">
-              <div class="h-full bg-emerald-500 rounded-full transition-all" style="width:${pct}%"></div>
+            <div class="w-full bg-surface h-2.5 rounded-full overflow-hidden border border-hairline">
+              <div class="h-full bg-[var(--color-positive)] rounded-full transition-[width]" style="width:${pct}%"></div>
             </div>
-            <div class="text-[10px] text-slate-400 font-mono">${tr('المتبقي للهدف:', 'Remaining:', 'Restante:')} <strong class="text-slate-200">${formatMoney(rem)}</strong></div>
+            <div class="text-[11px] text-subink font-mono"><span class="font-sans">${tr('المتبقي للهدف:', 'Remaining:', 'Restante:')}</span> <strong class="text-ink blur-sensitive num-tabular">${formatMoney(rem)}</strong></div>
           </div>
         `;
       }).join("");
     }
   }
 
-  // Render Freelance Projects & Milestone Payments (with Search, Status Filter, Archive & Pagination)
+  // Render Freelance Projects & Milestone Payments (with Search, Status Filter, Edit, Archive & Pagination)
   const projectsGridEl = document.getElementById("freelanceProjectsGrid");
   if (projectsGridEl) {
     const allProjects = appState.freelanceProjects || [];
@@ -1379,7 +1513,7 @@ function renderAll() {
     const pagedProjects = filteredProjects.slice(prjStart, prjStart + prjPageSize);
 
     if (filteredProjects.length === 0) {
-      projectsGridEl.innerHTML = `<div class="col-span-full p-6 text-center text-xs text-slate-500">${
+      projectsGridEl.innerHTML = `<div class="col-span-full p-6 text-center text-xs text-subink">${
         allProjects.length === 0
           ? tr('لا توجد مشاريع مستقلة مسجلة حالياً', 'No freelance projects logged yet', 'No hay proyectos freelance aún')
           : tr('لا توجد مشاريع مطابقة للتصفية أو البحث', 'No matching projects for this filter', 'No hay proyectos que coincidan')
@@ -1397,42 +1531,43 @@ function renderAll() {
         const remainingBase = pCurr === appState.settings.currency ? remainingAgreed : (remainingAgreed * pmtRate);
 
         const pmtsHtml = payments.map(pmt => `
-          <div class="flex items-center justify-between text-[11px] bg-dark-950 px-2.5 py-1.5 rounded border border-slate-800">
-            <div>
-              <span class="text-slate-300 font-semibold">${pmt.date}</span>
-              ${pmt.note ? `<span class="text-slate-500 ms-1.5">• ${escapeHtml(pmt.note)}</span>` : ''}
+          <div class="flex items-center justify-between text-xs bg-surface px-2.5 py-1.5 rounded-lg border border-hairline">
+            <div class="min-w-0 truncate">
+              <span class="text-ink font-mono font-semibold">${pmt.date}</span>
+              ${pmt.note ? `<span class="text-subink ms-1.5">• ${escapeHtml(pmt.note)}</span>` : ''}
             </div>
-            <div class="flex items-center gap-2 font-mono">
-              <span class="text-emerald-400 font-bold">+${formatMoney(pmt.amount)}</span>
-              ${(pmt.currency && pmt.currency !== appState.settings.currency && pmt.foreignAmount) ? `<span class="text-[10px] text-slate-400">(${pmt.foreignAmount} ${pmt.currency})</span>` : ''}
-              <button onclick="deleteProjectPayment('${prj.id}', '${pmt.id}')" class="text-slate-600 hover:text-rose-400"><i class="fa-solid fa-xmark"></i></button>
+            <div class="flex items-center gap-2 font-mono shrink-0">
+              <span class="text-positive font-bold blur-sensitive num-tabular">+${formatMoney(pmt.amount)}</span>
+              ${(pmt.currency && pmt.currency !== appState.settings.currency && pmt.foreignAmount) ? `<span class="text-[10px] text-subink">(${pmt.foreignAmount} ${pmt.currency})</span>` : ''}
+              <button type="button" data-action="delete-project-pmt" data-id="${escapeHtml(prj.id)}" data-pmt-id="${escapeHtml(pmt.id)}" aria-label="${dict.aria_delete_item}" class="text-subink hover:text-negative p-1"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
             </div>
           </div>
         `).join("");
 
         return `
-          <div class="bg-dark-900 border ${isCompleted ? 'border-emerald-500/30' : 'border-slate-800'} rounded-xl p-4 space-y-3">
+          <div class="atlas-well border ${isCompleted ? 'border-[rgb(var(--rgb-positive)/0.45)]' : 'border-hairline'} p-4 space-y-3">
             <div class="flex items-start justify-between gap-2">
-              <div>
-                <div class="flex items-center gap-2">
-                  <h5 class="text-xs font-bold text-white">${escapeHtml(prj.title)}</h5>
-                  ${isCompleted ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold">${tr('مكتمل 100%', 'Completed', 'Completado')}</span>` : ''}
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h5 class="text-xs font-bold text-ink truncate">${escapeHtml(prj.title)}</h5>
+                  ${isCompleted ? `<span class="px-2 py-0.5 rounded-full bg-positive-soft text-positive border text-[10px] font-bold">${tr('مكتمل 100%', 'Completed', 'Completado')}</span>` : ''}
                 </div>
-                ${prj.description ? `<p class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(prj.description)}</p>` : ''}
+                ${prj.description ? `<p class="text-[11px] text-subink mt-0.5 line-clamp-2">${escapeHtml(prj.description)}</p>` : ''}
               </div>
-              <div class="flex items-center gap-1">
-                ${!isCompleted ? `<button onclick="openProjectPaymentModal('${prj.id}')" class="px-2 py-1 rounded bg-brand-500/20 hover:bg-brand-500 text-brand-300 hover:text-white text-[10px] font-bold transition-all"><i class="fa-solid fa-plus"></i> ${tr('دفعة', 'Payment', 'Pago')}</button>` : ''}
-                <button onclick="toggleArchiveProject('${prj.id}')" class="text-slate-500 hover:text-amber-400 p-1" title="${prj.archived ? tr('إلغاء الأرشفة', 'Unarchive', 'Desarchivar') : tr('أرشفة', 'Archive', 'Archivar')}"><i class="fa-solid ${prj.archived ? 'fa-box-open' : 'fa-box-archive'} text-xs"></i></button>
-                <button onclick="deleteFreelanceProject('${prj.id}')" class="text-slate-500 hover:text-rose-400 p-1"><i class="fa-solid fa-trash-can text-xs"></i></button>
+              <div class="flex items-center gap-1 shrink-0">
+                ${!isCompleted ? `<button type="button" data-action="add-project-pmt" data-id="${escapeHtml(prj.id)}" class="px-2.5 py-1 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-bold transition-colors"><i class="fa-solid fa-plus me-1" aria-hidden="true"></i>${tr('دفعة', 'Payment', 'Pago')}</button>` : ''}
+                <button type="button" data-action="edit-project" data-id="${escapeHtml(prj.id)}" aria-label="${dict.btn_edit_project}" title="${dict.btn_edit_project}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-brand-400 hover:bg-surface transition-colors"><i class="fa-solid fa-pen-to-square text-xs" aria-hidden="true"></i></button>
+                <button type="button" data-action="archive-project" data-id="${escapeHtml(prj.id)}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-copper hover:bg-surface transition-colors" title="${prj.archived ? tr('إلغاء الأرشفة', 'Unarchive', 'Desarchivar') : tr('أرشفة', 'Archive', 'Archivar')}"><i class="fa-solid ${prj.archived ? 'fa-box-open' : 'fa-box-archive'} text-xs" aria-hidden="true"></i></button>
+                <button type="button" data-action="delete-project" data-id="${escapeHtml(prj.id)}" aria-label="${dict.aria_delete_item}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-negative hover:bg-surface transition-colors"><i class="fa-solid fa-trash-can text-xs" aria-hidden="true"></i></button>
               </div>
             </div>
-            <div class="grid grid-cols-3 gap-2 text-center bg-dark-950 p-2 rounded-lg border border-slate-800 text-[11px] font-mono">
-              <div><span class="text-slate-400 block text-[10px]">${tr('المتفق عليه', 'Agreed', 'Acordado')}</span><strong class="text-white">${Number(prj.agreedAmount).toLocaleString("en-US")} ${pCurr}</strong></div>
-              <div><span class="text-slate-400 block text-[10px]">${tr('المحصّل', 'Collected', 'Cobrado')}</span><strong class="text-emerald-400">${collectedAgreed.toLocaleString("en-US", {maximumFractionDigits: 2})} ${pCurr}</strong><span class="block text-[9px] text-slate-500">${formatMoney(collectedBase)}</span></div>
-              <div><span class="text-slate-400 block text-[10px]">${tr('المتبقي', 'Remaining', 'Restante')}</span><strong class="${isCompleted ? 'text-emerald-400' : 'text-amber-400'}">${remainingAgreed.toLocaleString("en-US", {maximumFractionDigits: 2})} ${pCurr}</strong><span class="block text-[9px] text-slate-500">≈ ${formatMoney(remainingBase)}</span></div>
+            <div class="grid grid-cols-3 gap-2 text-center bg-surface p-2.5 rounded-xl border border-hairline text-xs font-mono">
+              <div><span class="text-subink font-sans block text-[11px]">${tr('المتفق عليه', 'Agreed', 'Acordado')}</span><strong class="text-ink num-tabular blur-sensitive">${Number(prj.agreedAmount).toLocaleString("en-US")} ${pCurr}</strong></div>
+              <div><span class="text-subink font-sans block text-[11px]">${tr('المحصّل', 'Collected', 'Cobrado')}</span><strong class="text-positive num-tabular blur-sensitive">${collectedAgreed.toLocaleString("en-US", {maximumFractionDigits: 2})} ${pCurr}</strong><span class="block text-[10px] text-subink">${formatMoney(collectedBase)}</span></div>
+              <div><span class="text-subink font-sans block text-[11px]">${tr('المتبقي', 'Remaining', 'Restante')}</span><strong class="${isCompleted ? 'text-positive' : 'text-copper'} num-tabular blur-sensitive">${remainingAgreed.toLocaleString("en-US", {maximumFractionDigits: 2})} ${pCurr}</strong><span class="block text-[10px] text-subink">≈ ${formatMoney(remainingBase)}</span></div>
             </div>
-            <div class="w-full bg-dark-950 h-2 rounded-full overflow-hidden border border-slate-800">
-              <div class="h-full ${isCompleted ? 'bg-emerald-500' : 'bg-brand-500'} rounded-full" style="width:${pct}%"></div>
+            <div class="w-full bg-surface h-2 rounded-full overflow-hidden border border-hairline">
+              <div class="h-full ${isCompleted ? 'bg-[var(--color-positive)]' : 'bg-brand-500'} rounded-full" style="width:${pct}%"></div>
             </div>
             ${pmtsHtml ? `<div class="space-y-1.5 pt-1">${pmtsHtml}</div>` : ''}
           </div>
@@ -1449,10 +1584,15 @@ function renderAll() {
 function renderCharts(data) {
   const lang = appState.settings.lang;
   const isLight = appState?.settings?.theme === "light";
-  const chartTickColor = isLight ? "#475569" : "#94a3b8";
-  const chartLegendColor = isLight ? "#1e293b" : "#cbd5e1";
-  const chartGridColor = isLight ? "rgba(15, 23, 42, 0.08)" : "rgba(255, 255, 255, 0.05)";
-  const doughnutBorder = isLight ? "#ffffff" : "#0f172a";
+  const textFont = lang === "ar" ? "Readex Pro" : "DM Sans";
+  const monoFont = "Fira Code";
+  const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const chartAnim = reduceMotion ? false : { duration: 420 };
+
+  const chartTickColor = isLight ? "#3F5356" : "#94B3B8";
+  const chartLegendColor = isLight ? "#0F2426" : "#F0F7F6";
+  const chartGridColor = isLight ? "rgba(15, 36, 38, 0.10)" : "rgba(148, 179, 184, 0.14)";
+  const doughnutBorder = isLight ? "#FFFFFF" : "#0F2126";
 
   const doughnutCtx = document.getElementById("wealthDoughnutChart")?.getContext("2d");
   if (doughnutCtx) {
@@ -1474,20 +1614,17 @@ function renderCharts(data) {
       data.assetValues.realestate,
       data.assetValues.other
     ];
-    const colors = [
-      '#10b981',
-      '#3b82f6',
-      '#6366f1',
-      '#f59e0b',
-      '#8b5cf6',
-      '#ec4899',
-      '#64748b'
-    ];
+    // Atlas Oasis Semantic Palette (Zero Indigo/Purple)
+    const colors = isLight
+      ? ['#0F766E', '#0369A1', '#047857', '#B45309', '#9A3412', '#BE123C', '#475569']
+      : ['#14B8A6', '#38BDF8', '#0F766E', '#FBBF24', '#FB923C', '#F87171', '#64748B'];
 
     if (wealthChart) {
       wealthChart.data.labels = labels;
       wealthChart.data.datasets[0].data = values;
+      wealthChart.data.datasets[0].backgroundColor = colors;
       wealthChart.data.datasets[0].borderColor = doughnutBorder;
+      wealthChart.options.animation = chartAnim;
       wealthChart.update();
     } else {
       wealthChart = new Chart(doughnutCtx, {
@@ -1505,6 +1642,7 @@ function renderCharts(data) {
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          animation: chartAnim,
           cutout: '70%',
           plugins: {
             legend: { display: false },
@@ -1526,9 +1664,9 @@ function renderCharts(data) {
         if (values[idx] <= 0) return '';
         return `
           <div class="flex items-center gap-1.5 overflow-hidden text-ellipsis whitespace-nowrap">
-            <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background-color: ${colors[idx]}"></span>
-            <span class="text-slate-400 truncate">${lbl}:</span>
-            <span class="font-mono font-bold text-slate-200">${formatMoney(values[idx])}</span>
+            <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background-color: ${colors[idx]}" aria-hidden="true"></span>
+            <span class="text-subink truncate">${escapeHtml(lbl)}:</span>
+            <span class="font-mono font-bold text-ink blur-sensitive num-tabular">${formatMoney(values[idx])}</span>
           </div>
         `;
       }).join("");
@@ -1544,6 +1682,8 @@ function renderCharts(data) {
     ];
     const inflows = [data.personalIncome, data.creatorRev, data.freelanceRev];
     const outflows = [data.personalObligations, data.creatorExp, data.freelanceExp];
+    const inflowColor = isLight ? '#0F766E' : '#14B8A6';
+    const outflowColor = isLight ? '#B91C1C' : '#F87171';
 
     const totalIn = inflows.reduce((a, b) => a + b, 0);
     const totalOut = outflows.reduce((a, b) => a + b, 0);
@@ -1554,12 +1694,18 @@ function renderCharts(data) {
       pillarsChart.data.labels = pillarLabels;
       pillarsChart.data.datasets[0].label = tr('التدفقات الواردة', 'Inflow', 'Ingresos');
       pillarsChart.data.datasets[0].data = inflows;
+      pillarsChart.data.datasets[0].backgroundColor = inflowColor;
       pillarsChart.data.datasets[1].label = tr('الالتزامات والمصاريف', 'Outflow', 'Gastos');
       pillarsChart.data.datasets[1].data = outflows;
+      pillarsChart.data.datasets[1].backgroundColor = outflowColor;
+      pillarsChart.options.animation = chartAnim;
       pillarsChart.options.scales.x.ticks.color = chartTickColor;
+      pillarsChart.options.scales.x.ticks.font = { size: 11, family: textFont };
       pillarsChart.options.scales.y.ticks.color = chartTickColor;
+      pillarsChart.options.scales.y.ticks.font = { size: 10, family: monoFont };
       pillarsChart.options.scales.y.grid.color = chartGridColor;
       pillarsChart.options.plugins.legend.labels.color = chartLegendColor;
+      pillarsChart.options.plugins.legend.labels.font = { size: 11, weight: 'bold', family: textFont };
       pillarsChart.update();
     } else {
       pillarsChart = new Chart(barCtx, {
@@ -1570,13 +1716,13 @@ function renderCharts(data) {
             {
               label: tr('التدفقات الواردة', 'Inflow', 'Ingresos'),
               data: inflows,
-              backgroundColor: '#10b981',
+              backgroundColor: inflowColor,
               borderRadius: 6
             },
             {
               label: tr('الالتزامات والمصاريف', 'Outflow', 'Gastos'),
               data: outflows,
-              backgroundColor: '#f43f5e',
+              backgroundColor: outflowColor,
               borderRadius: 6
             }
           ]
@@ -1584,16 +1730,17 @@ function renderCharts(data) {
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          animation: chartAnim,
           scales: {
             x: {
               grid: { display: false },
-              ticks: { color: chartTickColor, font: { size: 11 } }
+              ticks: { color: chartTickColor, font: { size: 11, family: textFont } }
             },
             y: {
               grid: { color: chartGridColor },
               ticks: {
                 color: chartTickColor,
-                font: { size: 10, family: 'Inter' },
+                font: { size: 10, family: monoFont },
                 callback: function(val) {
                   return appState?.settings?.privacyMode ? '•••' : val.toLocaleString('en-US');
                 }
@@ -1602,7 +1749,7 @@ function renderCharts(data) {
           },
           plugins: {
             legend: {
-              labels: { color: chartLegendColor, font: { size: 11, weight: 'bold' } }
+              labels: { color: chartLegendColor, font: { size: 11, weight: 'bold', family: textFont } }
             },
             tooltip: {
               callbacks: {
@@ -1647,18 +1794,31 @@ function renderCharts(data) {
       trendNet.push(incSum - expSum);
     });
 
+    const trInColor = isLight ? '#0F766E' : '#14B8A6';
+    const trOutColor = isLight ? '#B91C1C' : '#F87171';
+    const trCopperColor = isLight ? '#9A3412' : '#FB923C';
+
     if (trendsChart) {
       trendsChart.data.labels = trendLabels;
       trendsChart.data.datasets[0].data = trendIncomes;
+      trendsChart.data.datasets[0].backgroundColor = trInColor;
       trendsChart.data.datasets[0].label = lang === 'ar' ? 'المداخيل (+)' : lang === 'es' ? 'Ingresos (+)' : 'Incomes (+)';
       trendsChart.data.datasets[1].data = trendObligations;
+      trendsChart.data.datasets[1].backgroundColor = trOutColor;
       trendsChart.data.datasets[1].label = lang === 'ar' ? 'الالتزامات (-)' : lang === 'es' ? 'Obligaciones (-)' : 'Obligations (-)';
       trendsChart.data.datasets[2].data = trendNet;
+      trendsChart.data.datasets[2].borderColor = trCopperColor;
+      trendsChart.data.datasets[2].backgroundColor = trCopperColor;
+      trendsChart.data.datasets[2].pointBackgroundColor = trCopperColor;
       trendsChart.data.datasets[2].label = lang === 'ar' ? 'صافي الفائض' : lang === 'es' ? 'Superávit neto' : 'Net Surplus';
+      trendsChart.options.animation = chartAnim;
       trendsChart.options.scales.x.ticks.color = chartTickColor;
+      trendsChart.options.scales.x.ticks.font = { size: 11, family: monoFont };
       trendsChart.options.scales.y.ticks.color = chartTickColor;
+      trendsChart.options.scales.y.ticks.font = { size: 10, family: monoFont };
       trendsChart.options.scales.y.grid.color = chartGridColor;
       trendsChart.options.plugins.legend.labels.color = chartLegendColor;
+      trendsChart.options.plugins.legend.labels.font = { size: 11, weight: 'bold', family: textFont };
       trendsChart.update();
     } else {
       trendsChart = new Chart(trendsCtx, {
@@ -1669,24 +1829,24 @@ function renderCharts(data) {
             {
               label: lang === 'ar' ? 'المداخيل (+)' : lang === 'es' ? 'Ingresos (+)' : 'Incomes (+)',
               data: trendIncomes,
-              backgroundColor: '#10b981',
+              backgroundColor: trInColor,
               borderRadius: 6
             },
             {
               label: lang === 'ar' ? 'الالتزامات (-)' : lang === 'es' ? 'Obligaciones (-)' : 'Obligations (-)',
               data: trendObligations,
-              backgroundColor: '#f43f5e',
+              backgroundColor: trOutColor,
               borderRadius: 6
             },
             {
               type: 'line',
               label: lang === 'ar' ? 'صافي الفائض' : lang === 'es' ? 'Superávit neto' : 'Net Surplus',
               data: trendNet,
-              borderColor: '#6366f1',
-              backgroundColor: '#6366f1',
+              borderColor: trCopperColor,
+              backgroundColor: trCopperColor,
               borderWidth: 2.5,
               pointRadius: 4,
-              pointBackgroundColor: '#818cf8',
+              pointBackgroundColor: trCopperColor,
               tension: 0.25
             }
           ]
@@ -1694,16 +1854,17 @@ function renderCharts(data) {
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          animation: chartAnim,
           scales: {
             x: {
               grid: { display: false },
-              ticks: { color: chartTickColor, font: { size: 11, family: 'Inter' } }
+              ticks: { color: chartTickColor, font: { size: 11, family: monoFont } }
             },
             y: {
               grid: { color: chartGridColor },
               ticks: {
                 color: chartTickColor,
-                font: { size: 10, family: 'Inter' },
+                font: { size: 10, family: monoFont },
                 callback: function(val) {
                   return appState?.settings?.privacyMode ? '•••' : val.toLocaleString('en-US');
                 }
@@ -1712,7 +1873,7 @@ function renderCharts(data) {
           },
           plugins: {
             legend: {
-              labels: { color: chartLegendColor, font: { size: 11, weight: 'bold' } }
+              labels: { color: chartLegendColor, font: { size: 11, weight: 'bold', family: textFont } }
             },
             tooltip: {
               callbacks: {
@@ -1828,6 +1989,26 @@ async function deleteFreelanceTx(id) {
   }
 }
 
+async function markCreatorTxPaid(id) {
+  const tx = appState.creatorTransactions.find(t => t.id === id);
+  if (!tx) return;
+  tx.status = "paid";
+  await persistState();
+  renderAll();
+  const dict = i18n[appState.settings.lang] || i18n.en;
+  showToast(dict.marked_paid_success || "Marked as received");
+}
+
+async function markFreelanceTxPaid(id) {
+  const tx = appState.freelanceTransactions.find(t => t.id === id);
+  if (!tx) return;
+  tx.status = "paid";
+  await persistState();
+  renderAll();
+  const dict = i18n[appState.settings.lang] || i18n.en;
+  showToast(dict.marked_paid_success || "Marked as received");
+}
+
 function escapeHtml(str) {
   if (!str) return '';
   return String(str)
@@ -1920,6 +2101,16 @@ async function fetchLiveMarketRates(isManual = false) {
       console.warn("Spot gold API fallback:", e);
     }
 
+    const anyFetched = Boolean(
+      (usdInBase && usdInBase > 0) ||
+      (eurInBase && eurInBase > 0) ||
+      (goldGramInBase && goldGramInBase > 0)
+    );
+
+    if (!anyFetched) {
+      throw new Error("All live market rate providers failed to respond");
+    }
+
     if (usdInBase && usdInBase > 0) appState.rates.usd = usdInBase < 1 ? Number(usdInBase.toFixed(3)) : Number(usdInBase.toFixed(2));
     if (eurInBase && eurInBase > 0) appState.rates.eur = eurInBase < 1 ? Number(eurInBase.toFixed(3)) : Number(eurInBase.toFixed(2));
     if (goldGramInBase && goldGramInBase > 0) {
@@ -1937,7 +2128,10 @@ async function fetchLiveMarketRates(isManual = false) {
     if (isManual) showToast(dict.sync_status_success, "success");
   } catch (err) {
     console.warn("Live rate sync failed:", err);
-    if (isManual) showToast(dict.sync_status_offline, "error");
+    if (statusEl) statusEl.textContent = appState.rates.lastSyncTime || dict.sync_status_error;
+    if (isManual) {
+      showToast(navigator.onLine ? (dict.sync_status_error || dict.sync_status_offline) : dict.sync_status_offline, "error");
+    }
   } finally {
     isSyncingRates = false;
     if (icon1) icon1.classList.remove("fa-spin");
@@ -1983,6 +2177,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const pinToggle = document.getElementById("pinLockEnabledToggle");
     const pinBox = document.getElementById("pinSettingsBox");
     const pinInp = document.getElementById("inputSettingsPin");
+    const pinConfirmInp = document.getElementById("inputSettingsPinConfirm");
     if (pinToggle) pinToggle.checked = Boolean(appState?.settings?.pinEnabled);
     if (pinBox) {
       if (appState?.settings?.pinEnabled) pinBox.classList.remove("hidden");
@@ -1992,13 +2187,16 @@ document.addEventListener("DOMContentLoaded", async () => {
       pinInp.value = "";
       pinInp.placeholder = appState?.settings?.pinEnabled ? ((i18n[appState?.settings?.lang] || i18n.en).pin_protected_placeholder || tr("•••• (محمي)", "•••• (Protected)", "•••• (Protegido)")) : "••••";
     }
+    if (pinConfirmInp) {
+      pinConfirmInp.value = "";
+      pinConfirmInp.placeholder = "••••";
+    }
 
     const isUnlocked = sessionStorage.getItem("puretech_unlocked") === "true";
     const lockScreen = document.getElementById("pinLockScreen");
     if (isPinActive && !isUnlocked) {
       if (lockScreen) {
-        lockScreen.classList.remove("hidden");
-        document.getElementById("pinUnlockInput")?.focus();
+        openAccessibleModal(lockScreen, document.getElementById("pinUnlockInput"));
       }
     } else {
       if (lockScreen) lockScreen.classList.add("hidden");
@@ -2015,7 +2213,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const storedPin = String(appState?.settings?.pinCode || "");
     if (entered === storedPin || (enteredHash && enteredHash === storedPin)) {
       sessionStorage.setItem("puretech_unlocked", "true");
-      document.getElementById("pinLockScreen")?.classList.add("hidden");
+      closeAccessibleModal(document.getElementById("pinLockScreen"));
       if (errorMsg) errorMsg.classList.add("hidden");
       document.getElementById("pinUnlockInput").value = "";
     } else {
@@ -2063,9 +2261,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const inp = document.getElementById("pinUnlockInput");
     if (errorMsg) errorMsg.classList.add("hidden");
     if (inp) inp.value = "";
-    if (lockScreen) lockScreen.classList.remove("hidden");
-    if (inp) inp.focus();
-    const lang = appState?.settings?.lang || "ar";
+    if (lockScreen) openAccessibleModal(lockScreen, inp);
     showToast(tr('تم قفل المحفظة', 'Wallet locked', 'Billetera bloqueada'), 'info');
   }
 
@@ -2087,6 +2283,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (pinBox) pinBox.classList.add("hidden");
       document.getElementById("btnQuickLock")?.classList.add("hidden");
       document.getElementById("inputSettingsPin").value = "";
+      const pinConfirm = document.getElementById("inputSettingsPinConfirm");
+      if (pinConfirm) pinConfirm.value = "";
       await persistState();
       showToast(dict.pin_disabled || 'PIN lock disabled');
     }
@@ -2094,11 +2292,19 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   document.getElementById("btnSavePin")?.addEventListener("click", async () => {
     const pinVal = (document.getElementById("inputSettingsPin")?.value || "").trim();
+    const pinConfirm = (document.getElementById("inputSettingsPinConfirm")?.value || "").trim();
     const lang = appState?.settings?.lang || "ar";
     const dict = i18n[lang] || i18n.en;
 
     if (!/^\d{4}$/.test(pinVal)) {
       showToast(tr('يرجى إدخال رمز PIN مكون من 4 أرقام عددية', 'Please enter a 4-digit numeric PIN', 'Ingrese un código PIN de 4 dígitos numéricos'), 'error');
+      document.getElementById("inputSettingsPin")?.focus();
+      return;
+    }
+
+    if (pinVal !== pinConfirm) {
+      showToast(dict.err_pin_mismatch || tr('رمزا الـ PIN غير متطابقين', 'PIN entries do not match', 'Los códigos PIN no coinciden'), 'error');
+      document.getElementById("inputSettingsPinConfirm")?.focus();
       return;
     }
 
@@ -2106,10 +2312,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     appState.settings.pinCode = typeof hashPinCode === "function" ? await hashPinCode(pinVal) : pinVal;
     sessionStorage.setItem("puretech_unlocked", "true");
     const pinInp = document.getElementById("inputSettingsPin");
+    const pinConfInp = document.getElementById("inputSettingsPinConfirm");
     if (pinInp) {
       pinInp.value = "";
       pinInp.placeholder = dict.pin_protected_placeholder || tr("•••• (محمي)", "•••• (Protected)", "•••• (Protegido)");
     }
+    if (pinConfInp) pinConfInp.value = "";
     document.getElementById("btnQuickLock")?.classList.remove("hidden");
     await persistState();
     showToast(dict.pin_saved || 'PIN code saved');
@@ -2124,29 +2332,137 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("creatorTxDateInput").value = today;
   document.getElementById("flTxDateInput").value = today;
 
-  document.querySelectorAll(".nav-tab").forEach((tabBtn) => {
+  // 5-Workspace Tab Controller & WAI-ARIA State Synchronization
+  function activateWorkspace(targetTabId) {
+    document.querySelectorAll(".nav-tab").forEach(b => {
+      b.classList.remove("active", "bg-brand-600", "text-white", "border-brand-600");
+      b.classList.add("text-subink", "border-transparent", "hover:text-ink", "hover:bg-well");
+      b.setAttribute("aria-selected", "false");
+    });
+    const activeBtn = document.querySelector(`.nav-tab[data-tab="${targetTabId}"]`);
+    if (activeBtn) {
+      activeBtn.classList.add("active", "bg-brand-600", "text-white", "border-brand-600");
+      activeBtn.classList.remove("text-subink", "border-transparent", "hover:text-ink", "hover:bg-well");
+      activeBtn.setAttribute("aria-selected", "true");
+    }
+
+    document.querySelectorAll(".tab-content").forEach(content => {
+      content.classList.add("hidden");
+    });
+    document.getElementById(targetTabId)?.classList.remove("hidden");
+
+    const ctxBar = document.getElementById("globalContextBar");
+    if (ctxBar) {
+      if (targetTabId === "tab-settings") ctxBar.classList.add("hidden");
+      else ctxBar.classList.remove("hidden");
+    }
+
+    if (targetTabId === "tab-overview") {
+      setTimeout(() => {
+        wealthChart?.resize();
+        pillarsChart?.resize();
+        trendsChart?.resize();
+      }, 50);
+    }
+  }
+
+  // Initialize active tab styling cleanly on boot
+  activateWorkspace("tab-overview");
+
+  document.querySelectorAll(".nav-tab").forEach((tabBtn, idx, allTabs) => {
     tabBtn.addEventListener("click", () => {
-      const targetTabId = tabBtn.getAttribute("data-tab");
-      document.querySelectorAll(".nav-tab").forEach(b => {
-        b.classList.remove("active", "bg-brand-500/15", "text-brand-400", "border-brand-500/30");
-        b.classList.add("text-slate-400", "border-transparent");
-      });
-      tabBtn.classList.add("active", "bg-brand-500/15", "text-brand-400", "border-brand-500/30");
-      tabBtn.classList.remove("text-slate-400", "border-transparent");
-
-      document.querySelectorAll(".tab-content").forEach(content => {
-        content.classList.add("hidden");
-      });
-      document.getElementById(targetTabId)?.classList.remove("hidden");
-
-      if (targetTabId === "tab-overview") {
-        setTimeout(() => {
-          wealthChart?.resize();
-          pillarsChart?.resize();
-          trendsChart?.resize();
-        }, 50);
+      activateWorkspace(tabBtn.getAttribute("data-tab"));
+    });
+    tabBtn.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        const isRtl = document.documentElement.dir === "rtl";
+        const step = (e.key === "ArrowRight") ? (isRtl ? -1 : 1) : (isRtl ? 1 : -1);
+        const nextIdx = (idx + step + allTabs.length) % allTabs.length;
+        e.preventDefault();
+        allTabs[nextIdx].focus();
+        activateWorkspace(allTabs[nextIdx].getAttribute("data-tab"));
       }
     });
+  });
+
+  // Studio Sub-Tabs (Creators Hub vs Freelance Workspace)
+  function activateStudioSubTab(mode) {
+    const crBtn = document.getElementById("studioSubTabCreators");
+    const flBtn = document.getElementById("studioSubTabFreelance");
+    const crPanel = document.getElementById("studioPanelCreators");
+    const flPanel = document.getElementById("studioPanelFreelance");
+    const isCreators = mode !== "freelance";
+
+    if (crBtn && flBtn) {
+      crBtn.className = `px-4 py-2 rounded-xl text-xs font-bold transition-colors ${isCreators ? 'bg-brand-600 text-white' : 'text-subink hover:text-ink'}`;
+      crBtn.setAttribute("aria-selected", String(isCreators));
+      flBtn.className = `px-4 py-2 rounded-xl text-xs font-bold transition-colors ${!isCreators ? 'bg-brand-600 text-white' : 'text-subink hover:text-ink'}`;
+      flBtn.setAttribute("aria-selected", String(!isCreators));
+    }
+    if (crPanel) crPanel.classList.toggle("hidden", !isCreators);
+    if (flPanel) flPanel.classList.toggle("hidden", isCreators);
+  }
+
+  document.getElementById("studioSubTabCreators")?.addEventListener("click", () => activateStudioSubTab("creators"));
+  document.getElementById("studioSubTabFreelance")?.addEventListener("click", () => activateStudioSubTab("freelance"));
+
+  // Quick Log Launcher & Empty State Onboarding Shortcuts
+  const quickLogModal = document.getElementById("quickLogModal");
+  const openQuickLog = () => openAccessibleModal(quickLogModal);
+  document.getElementById("btnOpenQuickLog")?.addEventListener("click", openQuickLog);
+  document.getElementById("btnMobileQuickLog")?.addEventListener("click", openQuickLog);
+
+  document.querySelectorAll("[data-quick-action]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const action = btn.getAttribute("data-quick-action");
+      closeAccessibleModal(quickLogModal);
+      if (action === "income") {
+        activateWorkspace("tab-personal");
+        openTxModal("income");
+      } else if (action === "expense") {
+        activateWorkspace("tab-personal");
+        openTxModal("expense");
+      } else if (action === "asset") {
+        activateWorkspace("tab-assets");
+        document.getElementById("btnOpenAddAsset")?.click();
+      } else if (action === "creator") {
+        activateWorkspace("tab-studio");
+        activateStudioSubTab("creators");
+        if (appState.channels.length === 0) {
+          document.getElementById("btnOpenAddChannel")?.click();
+        } else {
+          document.getElementById("btnOpenAddCreatorTx")?.click();
+        }
+      } else if (action === "freelance") {
+        activateWorkspace("tab-studio");
+        activateStudioSubTab("freelance");
+        document.getElementById("btnOpenAddFreelanceTx")?.click();
+      } else if (action === "debt") {
+        activateWorkspace("tab-personal");
+        document.getElementById("btnOpenAddDebt")?.click();
+      } else if (action === "goal") {
+        activateWorkspace("tab-personal");
+        document.getElementById("btnOpenAddGoal")?.click();
+      }
+    });
+  });
+
+  document.getElementById("btnOnboardingIncome")?.addEventListener("click", () => {
+    activateWorkspace("tab-personal");
+    openTxModal("income");
+  });
+  document.getElementById("btnOnboardingAsset")?.addEventListener("click", () => {
+    activateWorkspace("tab-assets");
+    document.getElementById("btnOpenAddAsset")?.click();
+  });
+  document.getElementById("btnOnboardingDemo")?.addEventListener("click", () => {
+    document.getElementById("btnLoadSampleData")?.click();
+  });
+  document.getElementById("btnOnboardingRestore")?.addEventListener("click", () => {
+    activateWorkspace("tab-settings");
+  });
+  document.getElementById("btnExitDemoWipe")?.addEventListener("click", () => {
+    document.getElementById("btnOpenClearConfirm")?.click();
   });
 
   document.querySelectorAll(".lang-btn").forEach((btn) => {
@@ -2178,12 +2494,80 @@ document.addEventListener("DOMContentLoaded", async () => {
     GEL: { usd: 2.72, eur: 2.94, gold: 232.50 }
   };
 
+  // 3-Option Currency Migration Prompt
+  function requestCurrencyMigration(oldCurr, newCurr, conversionFactor) {
+    return new Promise((resolve) => {
+      if (typeof activeCurrMigrateCleanup === "function") {
+        activeCurrMigrateCleanup("cancel");
+      }
+      const modal = document.getElementById("currencyMigrateModal");
+      const descEl = document.getElementById("currMigrateDesc");
+      const factorValEl = document.getElementById("currMigrateFactorVal");
+      const btnConvert = document.getElementById("btnCurrMigrateConvert");
+      const btnLabelOnly = document.getElementById("btnCurrMigrateLabelOnly");
+      const btnAbort = document.getElementById("btnCurrMigrateAbort");
+      const btnAbortX = document.getElementById("btnCurrMigrateCancelX");
+
+      const dict = i18n[appState.settings.lang || "ar"] || i18n.en;
+      if (descEl) {
+        descEl.textContent = (dict.convert_currency_msg || "Switch ({old}) to ({new})?")
+          .replace("{old}", oldCurr)
+          .replace("{new}", newCurr);
+      }
+      if (factorValEl) {
+        factorValEl.textContent = `1 ${oldCurr} = ${conversionFactor.toFixed(4)} ${newCurr}`;
+      }
+
+      const cleanup = (choice) => {
+        activeCurrMigrateCleanup = null;
+        closeAccessibleModal(modal);
+        btnConvert.onclick = null;
+        btnLabelOnly.onclick = null;
+        btnAbort.onclick = null;
+        if (btnAbortX) btnAbortX.onclick = null;
+        resolve(choice);
+      };
+
+      activeCurrMigrateCleanup = cleanup;
+      btnConvert.onclick = () => cleanup("convert");
+      btnLabelOnly.onclick = () => cleanup("label_only");
+      btnAbort.onclick = () => cleanup("cancel");
+      if (btnAbortX) btnAbortX.onclick = () => cleanup("cancel");
+      openAccessibleModal(modal, btnConvert);
+    });
+  }
+
+  async function previewLiveRatesForCurrency(targetCurr) {
+    const baseUpper = String(targetCurr || "USD").toUpperCase();
+    const baseLower = baseUpper.toLowerCase();
+    const fallback = FALLBACK_RATES_BY_CURRENCY[baseUpper] || { usd: 1, eur: 0.92, gold: 85.5 };
+    const resolved = { ...fallback };
+    if (!navigator.onLine || appState.settings.autoSyncRates === false) return resolved;
+
+    try {
+      const res = await fetch(`https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/${baseLower}.json`);
+      if (res.ok) {
+        const json = await res.json();
+        const r = json[baseLower];
+        if (r) {
+          if (r.usd > 0) resolved.usd = 1 / r.usd;
+          if (r.eur > 0) resolved.eur = 1 / r.eur;
+          if (r.xau > 0) resolved.gold = (1 / r.xau) / TROY_OUNCE_GRAMS;
+        }
+      }
+    } catch (_) {}
+    return resolved;
+  }
+
   document.getElementById("currencySelect").addEventListener("change", async (e) => {
     const oldCurr = appState.settings.currency || "USD";
     const newCurr = e.target.value;
     if (oldCurr === newCurr) return;
 
     const oldUsdRate = Number(appState.rates.usd) || (FALLBACK_RATES_BY_CURRENCY[oldCurr]?.usd) || 1;
+    const previewRates = await previewLiveRatesForCurrency(newCurr);
+    const newUsdRate = Number(previewRates.usd) || 1;
+    const conversionFactor = newUsdRate / oldUsdRate;
 
     const hasExistingRecords = (
       appState.personalIncomes.length > 0 ||
@@ -2196,34 +2580,26 @@ document.addEventListener("DOMContentLoaded", async () => {
       (appState.freelanceProjects && appState.freelanceProjects.length > 0)
     );
 
-    let shouldConvert = false;
+    let migrationChoice = "label_only";
     if (hasExistingRecords) {
-      const lang = appState.settings.lang || "ar";
-      const dict = i18n[lang] || i18n.en;
-      const titleMsg = dict.convert_currency_title || "Convert Existing Amounts";
-      const bodyMsg = (dict.convert_currency_msg || "Convert all logged transactions and assets from ({old}) to ({new})?")
-        .replace("{old}", oldCurr)
-        .replace("{new}", newCurr);
-      shouldConvert = await requestConfirmation(titleMsg, bodyMsg);
+      migrationChoice = await requestCurrencyMigration(oldCurr, newCurr, conversionFactor);
+      if (migrationChoice === "cancel") {
+        e.target.value = oldCurr;
+        return;
+      }
     }
+    const shouldConvert = migrationChoice === "convert";
 
     appState.settings.currency = newCurr;
-    if (FALLBACK_RATES_BY_CURRENCY[newCurr]) {
-      appState.rates.usd = FALLBACK_RATES_BY_CURRENCY[newCurr].usd;
-      appState.rates.eur = FALLBACK_RATES_BY_CURRENCY[newCurr].eur;
-      appState.rates.gold = FALLBACK_RATES_BY_CURRENCY[newCurr].gold;
-    }
+    appState.rates.usd = previewRates.usd < 1 ? Number(previewRates.usd.toFixed(3)) : Number(previewRates.usd.toFixed(2));
+    appState.rates.eur = previewRates.eur < 1 ? Number(previewRates.eur.toFixed(3)) : Number(previewRates.eur.toFixed(2));
+    appState.rates.gold = (newCurr === "USD" || newCurr === "EUR" || previewRates.gold < 1000) ? Number(previewRates.gold.toFixed(2)) : Math.round(previewRates.gold);
 
-    // Fetch live market rates first (when online) so conversion uses accurate live exchange rates
-    if (navigator.onLine && appState.settings.autoSyncRates !== false) {
-      await fetchLiveMarketRates(false);
-    }
+    const exactNewUsdRate = Number(appState.rates.usd) || newUsdRate;
+    const exactFactor = exactNewUsdRate / oldUsdRate;
 
-    const newUsdRate = Number(appState.rates.usd) || (FALLBACK_RATES_BY_CURRENCY[newCurr]?.usd) || 1;
-    const conversionFactor = newUsdRate / oldUsdRate;
-
-    if (shouldConvert && Math.abs(conversionFactor - 1) > 0.0001) {
-      const scaleVal = (v) => Number((Number(v || 0) * conversionFactor).toFixed(2));
+    if (shouldConvert && Math.abs(exactFactor - 1) > 0.0001) {
+      const scaleVal = (v) => Number((Number(v || 0) * exactFactor).toFixed(2));
       const scaleTxList = (list) => {
         list.forEach(tx => {
           const origCurr = tx.currency || oldCurr;
@@ -2231,13 +2607,11 @@ document.addEventListener("DOMContentLoaded", async () => {
 
           if ((origCurr === "USD" || origCurr === "EUR") && origForeignAmt) {
             if (newCurr === origCurr) {
-              // Target base currency matches the original foreign currency
               tx.amount = Number(origForeignAmt.toFixed(2));
               tx.currency = newCurr;
               tx.foreignAmount = null;
               tx.exchangeRate = 1;
             } else {
-              // Convert from original USD/EUR into the new base currency
               const targetRate = origCurr === "USD" ? (Number(appState.rates.usd) || 1) : (Number(appState.rates.eur) || 1);
               tx.currency = origCurr;
               tx.foreignAmount = origForeignAmt;
@@ -2313,6 +2687,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     await persistState();
     updateLanguageUI();
     renderAll();
+    if (navigator.onLine && appState.settings.autoSyncRates !== false) {
+      fetchLiveMarketRates(false);
+    }
     showToast(`${appState.settings.currency} ${tr('تم تحديث العملة الأساسية', 'Currency Updated', 'Moneda actualizada')}`);
   });
 
@@ -2445,43 +2822,173 @@ document.addEventListener("DOMContentLoaded", async () => {
     renderAll();
   });
 
-  // Modal Backdrop click dismissal
-  document.querySelectorAll(".fixed").forEach(modal => {
+  // Modal Backdrop Click Dismissal
+  document.querySelectorAll(".modal-backdrop").forEach(modal => {
     modal.addEventListener("click", (e) => {
-      if (modal.id === "pinLockScreen") return;
       if (e.target === modal) {
-        if (modal.id === "confirmModal" && typeof activeConfirmCleanup === "function") {
-          activeConfirmCleanup(false);
-        } else {
-          modal.classList.add("hidden");
-        }
+        dismissDialogById(modal);
       }
     });
   });
 
-  // Global Escape key listener to dismiss open dialogs
+  // Global Keyboard Navigation: Escape Dismissal, Focus Trap & Quick Shortcuts (N / 1-5)
   window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      document.querySelectorAll(".fixed:not(.hidden)").forEach(modal => {
-        if (modal.id === "pinLockScreen") return;
-        if (modal.id === "confirmModal" && typeof activeConfirmCleanup === "function") {
-          activeConfirmCleanup(false);
-        } else {
-          modal.classList.add("hidden");
+    const openDialogs = [...document.querySelectorAll('[role="dialog"]:not(.hidden)')];
+    const topDialog = openDialogs[openDialogs.length - 1];
+
+    if (e.key === "Escape" && topDialog) {
+      e.preventDefault();
+      dismissDialogById(topDialog);
+      return;
+    }
+
+    if (e.key === "Tab" && topDialog) {
+      const focusables = getFocusableElements(topDialog);
+      if (focusables.length > 0) {
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
         }
-      });
+      }
+      return;
+    }
+
+    // Shortcuts only fire when no dialog is open and user isn't typing in a field
+    if (topDialog || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = (document.activeElement?.tagName || "").toLowerCase();
+    if (["input", "textarea", "select"].includes(tag) || document.activeElement?.isContentEditable) return;
+
+    if (e.key === "n" || e.key === "N") {
+      e.preventDefault();
+      openQuickLog();
+    } else if (["1", "2", "3", "4", "5"].includes(e.key)) {
+      const map = ["tab-overview", "tab-personal", "tab-assets", "tab-studio", "tab-settings"];
+      const target = map[parseInt(e.key, 10) - 1];
+      if (target) activateWorkspace(target);
     }
   });
 
   document.querySelectorAll(".close-modal").forEach(btn => {
     btn.addEventListener("click", () => {
-      const modal = btn.closest(".fixed");
-      if (modal?.id === "confirmModal" && typeof activeConfirmCleanup === "function") {
-        activeConfirmCleanup(false);
-      } else if (modal) {
-        modal.classList.add("hidden");
-      }
+      const modal = btn.closest('[role="dialog"]');
+      if (modal) dismissDialogById(modal);
     });
+  });
+
+  // Delegated Passphrase / PIN Visibility Eye Toggles
+  document.addEventListener("click", (e) => {
+    const toggleBtn = e.target.closest("[data-toggle-password]");
+    if (!toggleBtn) return;
+    const targetId = toggleBtn.getAttribute("data-toggle-password");
+    const inp = document.getElementById(targetId);
+    if (!inp) return;
+    const isPassword = inp.type === "password";
+    inp.type = isPassword ? "text" : "password";
+    const icon = toggleBtn.querySelector("i");
+    if (icon) {
+      icon.className = isPassword ? "fa-regular fa-eye-slash text-xs" : "fa-regular fa-eye text-xs";
+    }
+  });
+
+  // Unified Delegated Action Dispatcher (No inline onclick string interpolation)
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-action]");
+    if (!btn) return;
+    const action = btn.getAttribute("data-action");
+    const id = btn.getAttribute("data-id");
+
+    switch (action) {
+      case "paginate":
+        changePaginationPage(btn.getAttribute("data-target"), parseInt(btn.getAttribute("data-page"), 10));
+        break;
+      case "edit-personal":
+        openEditPersonalTxModal(btn.getAttribute("data-tx-type"), id);
+        break;
+      case "delete-income":
+        deletePersonalIncome(id);
+        break;
+      case "delete-obligation":
+        deletePersonalObligation(id);
+        break;
+      case "edit-asset":
+        openEditAssetModal(id);
+        break;
+      case "delete-asset":
+        deleteAsset(id);
+        break;
+      case "edit-channel":
+        openEditChannelModal(id);
+        break;
+      case "delete-channel":
+        deleteChannel(id);
+        break;
+      case "mark-creator-paid":
+        markCreatorTxPaid(id);
+        break;
+      case "edit-creator-tx":
+        openEditCreatorTxModal(id);
+        break;
+      case "delete-creator-tx":
+        deleteCreatorTx(id);
+        break;
+      case "mark-fl-paid":
+        markFreelanceTxPaid(id);
+        break;
+      case "edit-fl-tx":
+        openEditFreelanceTxModal(id);
+        break;
+      case "delete-fl-tx":
+        deleteFreelanceTx(id);
+        break;
+      case "pay-debt":
+        payDebtInstallment(id);
+        break;
+      case "edit-debt":
+        openEditDebtModal(id);
+        break;
+      case "delete-debt":
+        deleteDebt(id);
+        break;
+      case "edit-goal":
+        openEditGoalModal(id);
+        break;
+      case "delete-goal":
+        deleteGoal(id);
+        break;
+      case "add-project-pmt":
+        openProjectPaymentModal(id);
+        break;
+      case "edit-project":
+        openEditProjectModal(id);
+        break;
+      case "archive-project":
+        toggleArchiveProject(id);
+        break;
+      case "delete-project":
+        deleteFreelanceProject(id);
+        break;
+      case "delete-project-pmt":
+        deleteProjectPayment(id, btn.getAttribute("data-pmt-id"));
+        break;
+    }
+  });
+
+  // Delegated Inline Asset Quantity / Price Updates
+  document.addEventListener("change", (e) => {
+    const qtyInput = e.target.closest("[data-inline-asset-qty]");
+    if (qtyInput) {
+      updateAssetQtyInline(qtyInput.getAttribute("data-inline-asset-qty"), qtyInput.value);
+      return;
+    }
+    const priceInput = e.target.closest("[data-inline-asset-price]");
+    if (priceInput) {
+      updateAssetPriceInline(priceInput.getAttribute("data-inline-asset-price"), priceInput.value);
+    }
   });
 
   // Delegated click handler for safe category removal without inline string escaping issues
@@ -2559,7 +3066,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (currSelect) currSelect.value = "BASE";
     document.getElementById("txConversionInfo")?.classList.add("hidden");
     document.getElementById("newPersonalCatBox")?.classList.add("hidden");
-    txModal.classList.remove("hidden");
+    openAccessibleModal(txModal, document.getElementById("txTitleInput"));
   }
 
   function populatePersonalCats(type, selectedVal = null) {
@@ -2620,7 +3127,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     updateTxConversionPreview();
     document.getElementById("txDateInput").value = item.date;
     document.getElementById("newPersonalCatBox")?.classList.add("hidden");
-    txModal.classList.remove("hidden");
+    openAccessibleModal(txModal, document.getElementById("txTitleInput"));
   };
 
   document.getElementById("btnToggleNewPersonalCat")?.addEventListener("click", () => {
@@ -2725,7 +3232,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     appState.personalObligations.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
     await persistState();
     trackOperationAndRemind();
-    txModal.classList.add("hidden");
+    closeAccessibleModal(txModal);
     renderAll();
   });
 
@@ -2769,8 +3276,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       assetPurchasePriceInput.value = (ast.purchasePrice !== undefined && ast.purchasePrice !== null) ? ast.purchasePrice : (ast.unitPrice || "");
     }
 
-    assetModal.classList.remove("hidden");
-    document.getElementById("assetNameInput")?.focus();
+    openAccessibleModal(assetModal, document.getElementById("assetNameInput"));
   };
 
   document.getElementById("btnOpenAddAsset").addEventListener("click", () => {
@@ -2785,8 +3291,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     goldKaratBox?.classList.add("hidden");
     assetUnitPriceInput.value = appState.rates.usd;
     if (assetPurchasePriceInput) assetPurchasePriceInput.value = "";
-    assetModal.classList.remove("hidden");
-    document.getElementById("assetNameInput")?.focus();
+    openAccessibleModal(assetModal, document.getElementById("assetNameInput"));
   });
 
   assetCatSelect.addEventListener("change", (e) => {
@@ -2858,7 +3363,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     await persistState();
     trackOperationAndRemind();
-    assetModal.classList.add("hidden");
+    closeAccessibleModal(assetModal);
     renderAll();
   });
 
@@ -2874,7 +3379,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("channelEditId").value = chn.id;
     document.getElementById("channelPlatformSelect").value = chn.platform;
     document.getElementById("channelNameInput").value = chn.name;
-    channelModal.classList.remove("hidden");
+    openAccessibleModal(channelModal, document.getElementById("channelNameInput"));
   };
 
   document.getElementById("btnOpenAddChannel").addEventListener("click", () => {
@@ -2885,7 +3390,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("channelEditId").value = "";
     document.getElementById("channelNameInput").value = "";
     document.getElementById("channelPlatformSelect").value = "youtube";
-    channelModal.classList.remove("hidden");
+    openAccessibleModal(channelModal, document.getElementById("channelNameInput"));
   });
 
   document.getElementById("channelForm").addEventListener("submit", async (e) => {
@@ -2914,7 +3419,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     await persistState();
     trackOperationAndRemind();
-    channelModal.classList.add("hidden");
+    closeAccessibleModal(channelModal);
     renderAll();
   });
 
@@ -2980,7 +3485,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     updateCreatorTxConversionPreview();
     document.getElementById("creatorTxDateInput").value = tx.date;
-    creatorTxModal.classList.remove("hidden");
+    openAccessibleModal(creatorTxModal, document.getElementById("creatorTxTitleInput"));
   };
 
   document.getElementById("btnOpenAddCreatorTx").addEventListener("click", () => {
@@ -3003,7 +3508,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (currSelect) currSelect.value = "BASE";
     document.getElementById("creatorConversionInfo")?.classList.add("hidden");
     document.getElementById("creatorTxDateInput").value = getLocalTodayStr();
-    creatorTxModal.classList.remove("hidden");
+    openAccessibleModal(creatorTxModal, document.getElementById("creatorTxTitleInput"));
   });
 
   creatorFlowSelect.addEventListener("change", populateCreatorCats);
@@ -3081,7 +3586,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     appState.creatorTransactions.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
     await persistState();
     trackOperationAndRemind();
-    creatorTxModal.classList.add("hidden");
+    closeAccessibleModal(creatorTxModal);
     renderAll();
   });
 
@@ -3153,7 +3658,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     updateFlTxConversionPreview();
     document.getElementById("flTxDateInput").value = tx.date;
-    flTxModal.classList.remove("hidden");
+    openAccessibleModal(flTxModal, document.getElementById("flTxTitleInput"));
   };
 
   document.getElementById("btnOpenAddFreelanceTx").addEventListener("click", () => {
@@ -3172,7 +3677,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (currSelect) currSelect.value = "BASE";
     document.getElementById("flConversionInfo")?.classList.add("hidden");
     document.getElementById("flTxDateInput").value = getLocalTodayStr();
-    flTxModal.classList.remove("hidden");
+    openAccessibleModal(flTxModal, document.getElementById("flTxTitleInput"));
   });
 
   flFlowSelect.addEventListener("change", () => populateFreelanceCats());
@@ -3247,7 +3752,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     appState.freelanceTransactions.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
     await persistState();
     trackOperationAndRemind();
-    flTxModal.classList.add("hidden");
+    closeAccessibleModal(flTxModal);
     renderAll();
   });
 
@@ -3257,7 +3762,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const budget = appState.monthlyBudget || { enabled: false, amount: 0 };
     document.getElementById("budgetLimitInput").value = budget.amount > 0 ? budget.amount : "";
     document.getElementById("budgetEnabledToggle").checked = budget.enabled !== false;
-    budgetModal.classList.remove("hidden");
+    openAccessibleModal(budgetModal, document.getElementById("budgetLimitInput"));
   });
 
   document.getElementById("budgetForm")?.addEventListener("submit", async (e) => {
@@ -3269,7 +3774,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       amount: limit
     };
     await persistState();
-    budgetModal.classList.add("hidden");
+    closeAccessibleModal(budgetModal);
     renderAll();
     showToast(tr('تم تحديث سقف الميزانية الشهرية', 'Monthly budget updated', 'Presupuesto mensual actualizado'));
   });
@@ -3367,6 +3872,12 @@ document.addEventListener("DOMContentLoaded", async () => {
       try {
         const parsed = JSON.parse(event.target.result);
         if (parsed && typeof parsed === "object" && (parsed.settings || parsed.personalIncomes)) {
+          const dict = i18n[appState.settings.lang || "ar"] || i18n.en;
+          const ok = await requestConfirmation(
+            dict.confirm_restore_title || tr('تأكيد استعادة النسخة', 'Confirm Backup Restore', 'Confirmar Restauración'),
+            dict.confirm_restore_msg || tr('سيتم استبدال البيانات الحالية بهذه النسخة الاحتياطية. هل تود المتابعة؟', 'Restore will replace current records. Continue?', 'Se reemplazarán los registros actuales. ¿Continuar?')
+          );
+          if (!ok) return;
           appState = typeof mergeWithDefaultState === "function" ? mergeWithDefaultState(parsed) : parsed;
           if (typeof ensureHashedPinState === "function") {
             appState = await ensureHashedPinState(appState);
@@ -3377,10 +3888,10 @@ document.addEventListener("DOMContentLoaded", async () => {
           checkPinSecurityOnStartup();
           showToast(tr('تمت استعادة البيانات وتنقيتها بنجاح', 'Database restored and sanitized successfully', 'Base de datos restaurada y saneada con éxito'));
         } else {
-          showToast("Invalid PureTech Wallet JSON format", "error");
+          showToast(tr('تنسيق ملف JSON غير صالح لمحفظة بيور تك', 'Invalid PureTech Wallet JSON format', 'Formato JSON de PureTech Wallet no válido'), "error");
         }
       } catch (err) {
-        showToast("Failed to parse JSON file", "error");
+        showToast(tr('تعذر قراءة ملف JSON — تأكد من سلامة الملف', 'Failed to parse JSON file', 'Error al leer el archivo JSON'), "error");
       } finally {
         e.target.value = "";
       }
@@ -3463,7 +3974,20 @@ document.addEventListener("DOMContentLoaded", async () => {
     showToast(tr('تم تصدير ملف الإكسيل بنجاح', 'Excel CSV exported successfully', 'Archivo Excel CSV exportado con éxito'));
   });
 
+  function populatePrintMasthead() {
+    const genEl = document.getElementById("printGeneratedAt");
+    const usdEl = document.getElementById("printRateUsd");
+    const eurEl = document.getElementById("printRateEur");
+    const goldEl = document.getElementById("printRateGold");
+    const curr = appState?.settings?.currency || "USD";
+    if (genEl) genEl.textContent = `${getLocalTodayStr()} • ${curr}`;
+    if (usdEl) usdEl.textContent = `${Number(appState?.rates?.usd || 0)} ${curr}`;
+    if (eurEl) eurEl.textContent = `${Number(appState?.rates?.eur || 0)} ${curr}`;
+    if (goldEl) goldEl.textContent = `${Number(appState?.rates?.gold || 0)} ${curr}`;
+  }
+
   window.addEventListener("beforeprint", () => {
+    populatePrintMasthead();
     if (!isPrintMode) {
       isPrintMode = true;
       renderAll();
@@ -3478,11 +4002,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   document.getElementById("btnExportPdf")?.addEventListener("click", () => {
+    populatePrintMasthead();
     isPrintMode = true;
     renderAll();
-    const overviewTab = document.querySelector('[data-tab="tab-overview"]');
-    if (overviewTab) overviewTab.click();
-    showToast(tr('جاري تجهيز التقرير المالي للطباعة / التصدير كـ PDF...', 'Preparing financial statement for print / PDF...', 'Preparando informe financiero para imprimir / PDF...'), 'info');
+    activateWorkspace("tab-overview");
+    showToast(tr('جاري تجهيز التقرير المالي للطباعة / التصدير كـ PDF…', 'Preparing financial statement for print / PDF…', 'Preparando informe financiero para imprimir / PDF…'), 'info');
     setTimeout(() => {
       window.print();
       // Safety fallback if browser does not fire afterprint
@@ -3538,6 +4062,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Debts & Installments Controllers
   const debtModal = document.getElementById("debtModal");
   document.getElementById("btnOpenAddDebt")?.addEventListener("click", () => {
+    const dict = i18n[appState.settings.lang || "ar"] || i18n.en;
+    const tEl = document.getElementById("debtModalTitle");
+    if (tEl) tEl.textContent = dict.modal_debt_title || "Add Debt or Installment";
     document.getElementById("debtEditId").value = "";
     document.getElementById("debtDirectionSelect").value = "owed_by_me";
     document.getElementById("debtTitleInput").value = "";
@@ -3547,12 +4074,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("debtTotalInstInput").value = "1";
     document.getElementById("debtPaidInstInput").value = "0";
     document.getElementById("debtDueDateInput").value = getLocalTodayStr();
-    debtModal?.classList.remove("hidden");
+    openAccessibleModal(debtModal, document.getElementById("debtTitleInput"));
   });
 
   window.openEditDebtModal = function(id) {
     const d = (appState.debts || []).find(x => x.id === id);
     if (!d) return;
+    const dict = i18n[appState.settings.lang || "ar"] || i18n.en;
+    const tEl = document.getElementById("debtModalTitle");
+    if (tEl) tEl.textContent = dict.modal_debt_edit || "Edit Debt / Installment";
     document.getElementById("debtEditId").value = d.id;
     document.getElementById("debtDirectionSelect").value = d.direction || "owed_by_me";
     document.getElementById("debtTitleInput").value = d.title || "";
@@ -3562,7 +4092,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("debtTotalInstInput").value = d.totalInstallments || 1;
     document.getElementById("debtPaidInstInput").value = d.paidInstallments || 0;
     document.getElementById("debtDueDateInput").value = d.dueDate || "";
-    debtModal?.classList.remove("hidden");
+    openAccessibleModal(debtModal, document.getElementById("debtTitleInput"));
   };
 
   window.payDebtInstallment = async function(id) {
@@ -3615,7 +4145,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     await persistState();
     trackOperationAndRemind();
-    debtModal?.classList.add("hidden");
+    closeAccessibleModal(debtModal);
     renderAll();
     showToast(tr('تم حفظ سجل الدين بنجاح', 'Debt saved successfully', 'Deuda guardada con éxito'));
   });
@@ -3623,23 +4153,29 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Savings Goals Controllers
   const goalModal = document.getElementById("goalModal");
   document.getElementById("btnOpenAddGoal")?.addEventListener("click", () => {
+    const dict = i18n[appState.settings.lang || "ar"] || i18n.en;
+    const tEl = document.getElementById("goalModalTitle");
+    if (tEl) tEl.textContent = dict.modal_goal_title || "New Savings Goal";
     document.getElementById("goalEditId").value = "";
     document.getElementById("goalTitleInput").value = "";
     document.getElementById("goalTargetInput").value = "";
     document.getElementById("goalSavedInput").value = "0";
     document.getElementById("goalDateInput").value = getLocalTodayStr();
-    goalModal?.classList.remove("hidden");
+    openAccessibleModal(goalModal, document.getElementById("goalTitleInput"));
   });
 
   window.openEditGoalModal = function(id) {
     const g = (appState.savingsGoals || []).find(x => x.id === id);
     if (!g) return;
+    const dict = i18n[appState.settings.lang || "ar"] || i18n.en;
+    const tEl = document.getElementById("goalModalTitle");
+    if (tEl) tEl.textContent = dict.modal_goal_edit || "Edit Savings Goal";
     document.getElementById("goalEditId").value = g.id;
     document.getElementById("goalTitleInput").value = g.title;
     document.getElementById("goalTargetInput").value = g.targetAmount;
     document.getElementById("goalSavedInput").value = g.savedAmount;
     document.getElementById("goalDateInput").value = g.targetDate || "";
-    goalModal?.classList.remove("hidden");
+    openAccessibleModal(goalModal, document.getElementById("goalTitleInput"));
   };
 
   window.deleteGoal = async function(id) {
@@ -3671,7 +4207,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     await persistState();
     trackOperationAndRemind();
-    goalModal?.classList.add("hidden");
+    closeAccessibleModal(goalModal);
     renderAll();
     showToast(tr('تم حفظ هدف الادخار', 'Savings goal saved', 'Meta de ahorro guardada'));
   });
@@ -3681,6 +4217,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   const pmtModal = document.getElementById("projectPaymentModal");
 
   document.getElementById("btnOpenAddProject")?.addEventListener("click", () => {
+    const dict = i18n[appState.settings.lang || "ar"] || i18n.en;
+    const tEl = document.getElementById("projectModalTitle");
+    if (tEl) tEl.textContent = dict.modal_project_title || "Add New Freelance Project";
     document.getElementById("projectEditId").value = "";
     document.getElementById("projectTitleInput").value = "";
     document.getElementById("projectDescInput").value = "";
@@ -3688,28 +4227,67 @@ document.addEventListener("DOMContentLoaded", async () => {
     const baseOpt = document.getElementById("projectCurrencyBaseOpt");
     if (baseOpt) baseOpt.textContent = `${appState.settings.currency} (${tr('الأساسية', 'Base', 'Base')})`;
     document.getElementById("projectCurrencySelect").value = "BASE";
-    projectModal?.classList.remove("hidden");
+    openAccessibleModal(projectModal, document.getElementById("projectTitleInput"));
   });
+
+  window.openEditProjectModal = function(id) {
+    const prj = (appState.freelanceProjects || []).find(p => p.id === id);
+    if (!prj) return;
+    const dict = i18n[appState.settings.lang || "ar"] || i18n.en;
+    const tEl = document.getElementById("projectModalTitle");
+    if (tEl) tEl.textContent = dict.modal_project_edit || "Edit Freelance Project";
+    document.getElementById("projectEditId").value = prj.id;
+    document.getElementById("projectTitleInput").value = prj.title || "";
+    document.getElementById("projectDescInput").value = prj.description || "";
+    document.getElementById("projectAgreedInput").value = prj.agreedAmount || "";
+    const baseOpt = document.getElementById("projectCurrencyBaseOpt");
+    if (baseOpt) baseOpt.textContent = `${appState.settings.currency} (${tr('الأساسية', 'Base', 'Base')})`;
+    const pCurr = prj.currency || appState.settings.currency;
+    document.getElementById("projectCurrencySelect").value = (pCurr === "USD" || pCurr === "EUR") && pCurr !== appState.settings.currency ? pCurr : "BASE";
+    openAccessibleModal(projectModal, document.getElementById("projectTitleInput"));
+  };
 
   document.getElementById("projectForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!appState.freelanceProjects) appState.freelanceProjects = [];
+    const editId = document.getElementById("projectEditId").value;
     const currSel = document.getElementById("projectCurrencySelect").value;
     const currency = currSel === "BASE" ? appState.settings.currency : currSel;
-    const item = {
-      id: generateUniqueId("prj"),
-      title: document.getElementById("projectTitleInput").value.trim(),
-      description: document.getElementById("projectDescInput").value.trim(),
-      agreedAmount: parseFloat(document.getElementById("projectAgreedInput").value) || 0,
-      currency,
-      payments: []
-    };
-    appState.freelanceProjects.unshift(item);
+    const title = document.getElementById("projectTitleInput").value.trim();
+    const description = document.getElementById("projectDescInput").value.trim();
+    const agreedAmount = parseFloat(document.getElementById("projectAgreedInput").value) || 0;
+
+    if (!title || agreedAmount <= 0) {
+      showToast(tr('يرجى إدخال اسم المشروع والمبلغ المتفق عليه', 'Please enter project title and agreed price', 'Ingrese el título y el monto acordado'), 'error');
+      return;
+    }
+
+    if (editId) {
+      const existing = appState.freelanceProjects.find(p => p.id === editId);
+      if (existing) {
+        existing.title = title;
+        existing.description = description;
+        existing.agreedAmount = agreedAmount;
+        existing.currency = currency;
+      }
+      showToast(tr('تم تعديل بيانات المشروع بنجاح', 'Project updated successfully', 'Proyecto actualizado con éxito'));
+    } else {
+      const item = {
+        id: generateUniqueId("prj"),
+        title,
+        description,
+        agreedAmount,
+        currency,
+        payments: []
+      };
+      appState.freelanceProjects.unshift(item);
+      showToast(tr('تم إنشاء المشروع بنجاح', 'Project created', 'Proyecto creado'));
+    }
+
     await persistState();
     trackOperationAndRemind();
-    projectModal?.classList.add("hidden");
+    closeAccessibleModal(projectModal);
     renderAll();
-    showToast(tr('تم إنشاء المشروع بنجاح', 'Project created', 'Proyecto creado'));
   });
 
   const onProjectsSearch = debounce(() => {
@@ -3787,7 +4365,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const rem = Math.max(0, Number(prj.agreedAmount) - collected);
     document.getElementById("pmtProjectSummary").textContent = `${prj.title} — ${tr('المتبقي:', 'Remaining:', 'Restante:')} ${rem.toLocaleString("en-US", {maximumFractionDigits: 2})} ${prj.currency}`;
     document.getElementById("pmtRatePreview")?.classList.add("hidden");
-    pmtModal?.classList.remove("hidden");
+    openAccessibleModal(pmtModal, document.getElementById("pmtAmountInput"));
   };
 
   document.getElementById("projectPaymentForm")?.addEventListener("submit", async (e) => {
@@ -3819,31 +4397,78 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
     await persistState();
     trackOperationAndRemind();
-    pmtModal?.classList.add("hidden");
+    closeAccessibleModal(pmtModal);
     renderAll();
     showToast(tr('تم تسجيل الدفعة وإضافتها لأرباح العمل الحر', 'Payment logged & added to Freelance inflow', 'Pago registrado'));
   });
 
-  // AES-GCM Encrypted Backup (.PTW)
-  function requestBackupPassword(title, desc) {
+  // AES-GCM Encrypted Backup (.PTW) — with Esc Cleanup & Confirmation Passphrase
+  function requestBackupPassword(title, desc, requireConfirm = false) {
     return new Promise((resolve) => {
+      if (typeof activePwdCleanup === "function") {
+        activePwdCleanup(null);
+      }
       const modal = document.getElementById("passwordPromptModal");
       document.getElementById("pwdModalTitle").textContent = title;
       document.getElementById("pwdModalDesc").textContent = desc;
       const inp = document.getElementById("pwdPromptInput");
+      const confGroup = document.getElementById("pwdConfirmGroup");
+      const confInp = document.getElementById("pwdConfirmInput");
+      const errEl = document.getElementById("pwdErrorMsg");
+
       inp.value = "";
-      modal.classList.remove("hidden");
-      inp.focus();
+      inp.type = "password";
+      if (confInp) {
+        confInp.value = "";
+        confInp.type = "password";
+      }
+      if (confGroup) confGroup.classList.toggle("hidden", !requireConfirm);
+      if (errEl) {
+        errEl.textContent = "";
+        errEl.classList.add("hidden");
+      }
+
       const form = document.getElementById("pwdPromptForm");
       const btnCancel = document.getElementById("btnPwdCancel");
+      const btnCloseX = document.getElementById("btnPwdCloseX");
+
       const done = (val) => {
-        modal.classList.add("hidden");
+        activePwdCleanup = null;
+        closeAccessibleModal(modal);
         form.onsubmit = null;
         btnCancel.onclick = null;
+        if (btnCloseX) btnCloseX.onclick = null;
         resolve(val);
       };
-      form.onsubmit = (e) => { e.preventDefault(); done(inp.value); };
+
+      activePwdCleanup = done;
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        const dict = i18n[appState.settings.lang || "ar"] || i18n.en;
+        const val = inp.value;
+        if (requireConfirm) {
+          if (val.length < 6) {
+            if (errEl) {
+              errEl.textContent = dict.err_password_min || "Passphrase must be at least 6 characters";
+              errEl.classList.remove("hidden");
+            }
+            inp.focus();
+            return;
+          }
+          if (confInp && val !== confInp.value) {
+            if (errEl) {
+              errEl.textContent = dict.err_password_mismatch || "Passphrases do not match";
+              errEl.classList.remove("hidden");
+            }
+            confInp.focus();
+            return;
+          }
+        }
+        done(val);
+      };
       btnCancel.onclick = () => done(null);
+      if (btnCloseX) btnCloseX.onclick = () => done(null);
+      openAccessibleModal(modal, inp);
     });
   }
 
@@ -3860,11 +4485,16 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   document.getElementById("btnExportEncrypted")?.addEventListener("click", async () => {
+    const dict = i18n[appState.settings.lang || "ar"] || i18n.en;
     const pwd = await requestBackupPassword(
       tr('تصدير نسخة مشفرة (AES-GCM)', 'Export Encrypted Backup', 'Exportar Copia Cifrada'),
-      tr('أدخل كلمة مرور قوية لتشفير بياناتك المالية بالكامل:', 'Enter a strong password to encrypt your wallet:', 'Ingrese una contraseña segura:')
+      tr('أدخل كلمة مرور قوية لتشفير بياناتك المالية بالكامل:', 'Enter a strong passphrase to encrypt your wallet:', 'Ingrese una contraseña segura:'),
+      true
     );
     if (!pwd) return;
+    const exportBtn = document.getElementById("btnExportEncrypted");
+    if (exportBtn) exportBtn.disabled = true;
+    showToast(dict.status_encrypting || tr('جاري التشفير…', 'Encrypting vault…', 'Cifrando bóveda…'), 'info');
     try {
       const salt = crypto.getRandomValues(new Uint8Array(16));
       const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -3890,6 +4520,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       showToast(tr('تم تصدير النسخة المشفرة بنجاح', 'Encrypted backup exported', 'Copia cifrada exportada'));
     } catch (err) {
       showToast(tr('فشل التشفير في هذا المتصفح', 'Encryption failed', 'Error al cifrar'), 'error');
+    } finally {
+      if (exportBtn) exportBtn.disabled = false;
     }
   });
 
@@ -3906,13 +4538,22 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
         const pwd = await requestBackupPassword(
           tr('فك تشفير النسخة الاحتياطية', 'Decrypt Backup', 'Descifrar Copia'),
-          tr('أدخل كلمة المرور المستخدمة عند التشفير:', 'Enter the backup password:', 'Ingrese la contraseña:')
+          tr('أدخل كلمة المرور المستخدمة عند التشفير:', 'Enter the backup passphrase:', 'Ingrese la contraseña:'),
+          false
         );
         if (!pwd) return;
         const fromB64 = (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
         const key = await deriveAesKey(pwd, fromB64(parsed.salt));
         const decrypted = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(parsed.iv) }, key, fromB64(parsed.data));
         const rawState = JSON.parse(new TextDecoder().decode(decrypted));
+
+        const dict = i18n[appState.settings.lang || "ar"] || i18n.en;
+        const ok = await requestConfirmation(
+          dict.confirm_restore_title || tr('تأكيد استعادة النسخة', 'Confirm Backup Restore', 'Confirmar Restauración'),
+          dict.confirm_restore_msg || tr('سيتم استبدال البيانات الحالية بهذه النسخة. هل تود الاستمرار؟', 'Restore will replace current records. Continue?', 'Se reemplazarán los registros actuales. ¿Continuar?')
+        );
+        if (!ok) return;
+
         appState = typeof mergeWithDefaultState === "function" ? mergeWithDefaultState(rawState) : rawState;
         if (typeof ensureHashedPinState === "function") appState = await ensureHashedPinState(appState);
         await persistState();
@@ -3921,7 +4562,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         checkPinSecurityOnStartup();
         showToast(tr('تم فك التشفير واستعادة المحفظة بنجاح', 'Wallet decrypted & restored', 'Billetera restaurada con éxito'));
       } catch (err) {
-        showToast(tr('كلمة المرور غير صحيحة أو الملف تالف', 'Wrong password or corrupted file', 'Contraseña incorrecta'), 'error');
+        showToast(tr('كلمة المرور غير صحيحة أو الملف تالف', 'Wrong passphrase or corrupted file', 'Contraseña incorrecta'), 'error');
       } finally {
         e.target.value = "";
       }
@@ -3937,7 +4578,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("csvFileInput").value = "";
     document.getElementById("csvPreviewBox")?.classList.add("hidden");
     document.getElementById("btnConfirmCsvImport").disabled = true;
-    csvModal?.classList.remove("hidden");
+    openAccessibleModal(csvModal, document.getElementById("csvFileInput"));
   });
 
   function parseCsvLine(line) {
@@ -4008,7 +4649,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
     await persistState();
     trackOperationAndRemind();
-    csvModal?.classList.add("hidden");
+    closeAccessibleModal(csvModal);
     renderAll();
     showToast(`${tr('تم استيراد', 'Imported', 'Importadas')} ${imported} ${tr('معاملة بنجاح', 'transactions', 'transacciones')}`);
   });
