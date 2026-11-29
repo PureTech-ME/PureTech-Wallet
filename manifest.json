@@ -1,7 +1,7 @@
 {
   "name": "PureTech Wallet | محفظة بيور تك المالية",
   "short_name": "PureTech Wallet",
-  "description": "الإدارة المالية الذكية للأفراد وصناع المحتوى والعمل الحر — هوية أطلس الثروة 100% دون إنترنت",
+  "description": "الإدارة المالية الذكية للأفراد وصناع المحتوى والعمل الحر — 100% دون إنترنت",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#071316",

@@ -3,7 +3,7 @@
  * Ensures 100% offline access by pre-caching core assets and third-party CDNs from first install
  */
 
-const CACHE_NAME = "puretech-wallet-cache-v31";
+const CACHE_NAME = "puretech-wallet-cache-v32";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
