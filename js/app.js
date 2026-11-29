@@ -2859,17 +2859,26 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     // Shortcuts only fire when no dialog is open and user isn't typing in a field
-    if (topDialog || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (topDialog || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
     const tag = (document.activeElement?.tagName || "").toLowerCase();
     if (["input", "textarea", "select"].includes(tag) || document.activeElement?.isContentEditable) return;
 
-    if (e.key === "n" || e.key === "N") {
+    if (e.code === "KeyN" || e.key === "n" || e.key === "N" || e.key === "ى") {
       e.preventDefault();
       openQuickLog();
-    } else if (["1", "2", "3", "4", "5"].includes(e.key)) {
-      const map = ["tab-overview", "tab-personal", "tab-assets", "tab-studio", "tab-settings"];
-      const target = map[parseInt(e.key, 10) - 1];
-      if (target) activateWorkspace(target);
+    } else {
+      const digitMap = {
+        Digit1: 0, Numpad1: 0, "1": 0,
+        Digit2: 1, Numpad2: 1, "2": 1,
+        Digit3: 2, Numpad3: 2, "3": 2,
+        Digit4: 3, Numpad4: 3, "4": 3,
+        Digit5: 4, Numpad5: 4, "5": 4
+      };
+      const tabIdx = digitMap[e.code] ?? digitMap[e.key];
+      if (tabIdx !== undefined) {
+        const map = ["tab-overview", "tab-personal", "tab-assets", "tab-studio", "tab-settings"];
+        if (map[tabIdx]) activateWorkspace(map[tabIdx]);
+      }
     }
   });
 
