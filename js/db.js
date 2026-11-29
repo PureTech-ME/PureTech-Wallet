@@ -10,6 +10,44 @@ const SETTINGS_KEY = "puretech_wallet_settings_v1";
 
 let dbInstance = null;
 
+const VALID_CURRENCIES = new Set(["USD", "EUR", "EGP", "SAR", "AED", "KWD", "QAR", "OMR", "TND", "MAD", "TRY", "GEL"]);
+const THREE_DECIMAL_CURRENCIES = new Set(["KWD", "OMR", "BHD"]);
+
+function getCurrencyDecimals(curr = "USD") {
+  return THREE_DECIMAL_CURRENCIES.has(String(curr || "").toUpperCase()) ? 3 : 2;
+}
+
+function roundCurrency(val, curr = "USD") {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return 0;
+  const dec = getCurrencyDecimals(curr);
+  const factor = Math.pow(10, dec);
+  const adjusted = num >= 0 ? (num * factor + 1e-9) : (num * factor - 1e-9);
+  return Math.round(adjusted) / factor;
+}
+
+function toMinorUnits(val, curr = "USD") {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return 0;
+  const factor = Math.pow(10, getCurrencyDecimals(curr));
+  return Math.round((num + (num >= 0 ? 1e-9 : -1e-9)) * factor);
+}
+
+function fromMinorUnits(minor, curr = "USD") {
+  const num = Number(minor);
+  if (!Number.isFinite(num)) return 0;
+  const factor = Math.pow(10, getCurrencyDecimals(curr));
+  return num / factor;
+}
+
+function sumCurrencyValues(values, curr = "USD") {
+  if (!Array.isArray(values) || values.length === 0) return 0;
+  let totalMinor = 0;
+  for (let i = 0; i < values.length; i++) {
+    totalMinor += toMinorUnits(values[i], curr);
+  }
+  return fromMinorUnits(totalMinor, curr);
+}
 
 // توليد معرف فريد آمن يمنع التصادم حتى عند الإضافة السريعة أو الاستيراد
 function generateUniqueId(prefix = "id") {
@@ -19,11 +57,11 @@ function generateUniqueId(prefix = "id") {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-// تشفير رمز الـ PIN بخوارزمية SHA-256 مع Salt ثابت لمنع حفظ الرمز كنص صريح
+// تشفير رمز الـ PIN بخوارزمية SHA-256 (للتوافق الخلفي مع الحسابات القديمة)
 async function hashPinCode(pin) {
   const clean = String(pin || "").trim();
   if (!clean) return "";
-  if (/^[a-f0-9]{64}$/i.test(clean)) return clean.toLowerCase();
+  if (/^[a-f0-9]{64}$/i.test(clean) || clean.startsWith("pbkdf2_v2$")) return clean;
   const salted = `puretech_v7_salt_${clean}`;
   try {
     if (typeof crypto !== "undefined" && crypto.subtle && crypto.subtle.digest) {
@@ -35,7 +73,6 @@ async function hashPinCode(pin) {
   } catch (e) {
     // fallback if non-secure context
   }
-  // Fallback deterministic hash if subtle crypto unavailable
   let h1 = 0xdeadbeef ^ salted.length, h2 = 0x41c6ce57 ^ salted.length;
   for (let i = 0, ch; i < salted.length; i++) {
     ch = salted.charCodeAt(i);
@@ -45,6 +82,68 @@ async function hashPinCode(pin) {
   h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(64, "0");
+}
+
+// تشفير قوي بـ Salt عشوائي و PBKDF2-HMAC-SHA256 لرموز المرور الجديدة
+async function createSaltedPinHash(pin) {
+  const clean = String(pin || "").trim();
+  if (!clean) return "";
+  try {
+    if (typeof crypto !== "undefined" && crypto.subtle && crypto.getRandomValues) {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const saltHex = Array.from(salt).map(b => b.toString(16).padStart(2, "0")).join("");
+      const keyMat = await crypto.subtle.importKey("raw", new TextEncoder().encode(clean), "PBKDF2", false, ["deriveBits"]);
+      const bits = await crypto.subtle.deriveBits(
+        { name: "PBKDF2", salt, iterations: 150000, hash: "SHA-256" },
+        keyMat,
+        256
+      );
+      const hashHex = Array.from(new Uint8Array(bits)).map(b => b.toString(16).padStart(2, "0")).join("");
+      return `pbkdf2_v2$${saltHex}$${hashHex}`;
+    }
+  } catch (e) {
+    // Fallback to SHA-256 if deriveBits unavailable
+  }
+  return hashPinCode(clean);
+}
+
+function constantTimeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+async function verifyPinCode(enteredPin, storedCode) {
+  const clean = String(enteredPin || "").trim();
+  const stored = String(storedCode || "").trim();
+  if (!clean || !stored) return false;
+
+  if (stored.startsWith("pbkdf2_v2$")) {
+    const parts = stored.split("$");
+    if (parts.length !== 3) return false;
+    const saltHex = parts[1];
+    const expectedHex = parts[2];
+    if (!/^[a-f0-9]+$/i.test(saltHex) || saltHex.length % 2 !== 0) return false;
+    try {
+      const saltBytes = new Uint8Array(saltHex.match(/.{2}/g).map(h => parseInt(h, 16)));
+      const keyMat = await crypto.subtle.importKey("raw", new TextEncoder().encode(clean), "PBKDF2", false, ["deriveBits"]);
+      const bits = await crypto.subtle.deriveBits(
+        { name: "PBKDF2", salt: saltBytes, iterations: 150000, hash: "SHA-256" },
+        keyMat,
+        256
+      );
+      const derivedHex = Array.from(new Uint8Array(bits)).map(b => b.toString(16).padStart(2, "0")).join("");
+      return constantTimeEqual(derivedHex, expectedHex);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  const legacyHash = await hashPinCode(clean);
+  return constantTimeEqual(clean, stored) || constantTimeEqual(legacyHash, stored);
 }
 
 // دالة مساعدة للحصول على التاريخ المحلي بصيغة YYYY-MM-DD بدقة دون انزياح التوقيت العالمي UTC
@@ -88,7 +187,11 @@ function getDefaultCleanState() {
       privacyMode: false,
       theme: "dark",
       pinEnabled: false,
-      pinCode: ""
+      pinCode: "",
+      paydayDay: 27,
+      lastSalaryAckMonth: "",
+      lastSalarySnoozeDate: "",
+      pwaAlertsEnabled: false
     },
     rates: {
       usd: 1.00,
@@ -100,6 +203,7 @@ function getDefaultCleanState() {
     personalIncomes: [],
     personalObligations: [],
     assets: [],
+    certificates: [],
     channels: [],
     creatorTransactions: [],
     freelanceCats: {
@@ -211,7 +315,11 @@ function getSampleState() {
       privacyMode: false,
       theme: "dark",
       pinEnabled: false,
-      pinCode: ""
+      pinCode: "",
+      paydayDay: 27,
+      lastSalaryAckMonth: "",
+      lastSalarySnoozeDate: "",
+      pwaAlertsEnabled: false
     },
     rates: {
       usd: 48.50,
@@ -238,6 +346,36 @@ function getSampleState() {
       { id: "ast-5", name: "جنيهات ذهب بي تي سي عيار 21", category: "gold", karat: "21k", quantity: 32, unitPrice: 3281, purchasePrice: 3100 },
       { id: "ast-3", name: "أسهم محفظة تكنولوجيا S&P 500", category: "stocks", quantity: 120, unitPrice: 1850, purchasePrice: 1700 },
       { id: "ast-4", name: "مقدم استثمار عقاري تجاري", category: "realestate", quantity: 1, unitPrice: 450000, purchasePrice: 450000 }
+    ],
+    certificates: [
+      {
+        id: "crt-1",
+        bankName: "البنك الأهلي المصري",
+        name: "الشهادة البلاتينية الثابتة",
+        principal: 100000,
+        currency: "EGP",
+        rateType: "fixed",
+        fixedRate: 17,
+        yearlyRates: [17, 17, 17],
+        startDate: getLocalTodayStr(new Date(Date.now() - 180 * 86400000)),
+        maturityDate: getLocalTodayStr(new Date(Date.now() + 915 * 86400000)),
+        payoutFreq: "monthly",
+        status: "active"
+      },
+      {
+        id: "crt-2",
+        bankName: "بنك مصر",
+        name: "شهادة استثمارية متدرجة 3 سنوات",
+        principal: 60000,
+        currency: "EGP",
+        rateType: "tiered",
+        fixedRate: 19,
+        yearlyRates: [19, 17, 15],
+        startDate: getLocalTodayStr(new Date(Date.now() - 1085 * 86400000)),
+        maturityDate: getLocalTodayStr(new Date(Date.now() + 10 * 86400000)),
+        payoutFreq: "annual",
+        status: "active"
+      }
     ],
     channels: [
       { id: "chn-1", platform: "youtube", name: "@PureTechInsights" },
@@ -308,13 +446,88 @@ async function requestPersistentStorage() {
   }
 }
 
+// حساب مقاييس وعوائد الشهادة البنكية أو الاستثمارية بدقة (ثابتة أو متغيرة سنوياً)
+function getCertificateMetrics(cert, todayStr = getLocalTodayStr()) {
+  if (!cert || typeof cert !== "object") return null;
+  const principal = Math.max(0, Number(cert.principal || 0));
+  const rateType = cert.rateType === "tiered" ? "tiered" : "fixed";
+  const yearlyRates = Array.isArray(cert.yearlyRates) && cert.yearlyRates.length > 0
+    ? cert.yearlyRates.map(r => Math.max(0, Math.min(100, Number(r || 0))))
+    : [Math.max(0, Math.min(100, Number(cert.fixedRate || 0)))];
+  const fixedRate = Math.max(0, Math.min(100, Number(cert.fixedRate || yearlyRates[0] || 0)));
+
+  const parseYmdUtc = (ymd) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(ymd || ""))) return null;
+    const [y, m, d] = ymd.split("-").map(Number);
+    return Date.UTC(y, m - 1, d);
+  };
+
+  const msToday = parseYmdUtc(todayStr) ?? Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+  const msStart = parseYmdUtc(cert.startDate) ?? msToday;
+  const msEnd = parseYmdUtc(cert.maturityDate) ?? (msStart + 365 * 86400000);
+
+  const dayMs = 86400000;
+  const totalDays = Math.max(1, Math.round((msEnd - msStart) / dayMs));
+  const elapsedDays = Math.max(0, Math.round((msToday - msStart) / dayMs));
+  const daysUntilMaturity = Math.round((msEnd - msToday) / dayMs);
+  const progressPct = Math.max(0, Math.min(100, Math.round((elapsedDays / totalDays) * 100)));
+
+  let currentYearIdx = 0;
+  if (msStart <= msToday) {
+    const startParts = String(cert.startDate || todayStr).split("-").map(Number);
+    const curParts = String(todayStr).split("-").map(Number);
+    let fullYears = curParts[0] - startParts[0];
+    if (curParts[1] < startParts[1] || (curParts[1] === startParts[1] && curParts[2] < startParts[2])) {
+      fullYears -= 1;
+    }
+    currentYearIdx = Math.max(0, fullYears);
+  }
+
+  const effectiveIdx = Math.min(currentYearIdx, Math.max(0, yearlyRates.length - 1));
+  const currentAnnualRate = rateType === "tiered" ? yearlyRates[effectiveIdx] : fixedRate;
+  const annualYield = (principal * currentAnnualRate) / 100;
+  const monthlyYield = annualYield / 12;
+
+  let projectedTotalInterest = 0;
+  const approxYears = Math.max(1, Math.round(totalDays / 365));
+  if (rateType === "tiered") {
+    for (let y = 0; y < approxYears; y++) {
+      const r = yearlyRates[Math.min(y, yearlyRates.length - 1)];
+      projectedTotalInterest += (principal * r) / 100;
+    }
+  } else {
+    projectedTotalInterest = (principal * fixedRate / 100) * (totalDays / 365);
+  }
+
+  let computedStatus = "active";
+  if (cert.status === "redeemed") computedStatus = "redeemed";
+  else if (daysUntilMaturity <= 0) computedStatus = "matured";
+  else if (daysUntilMaturity <= 14) computedStatus = "maturing_soon";
+
+  return {
+    principal,
+    rateType,
+    fixedRate,
+    yearlyRates,
+    currentYearNumber: currentYearIdx + 1,
+    currentAnnualRate,
+    annualYield,
+    monthlyYield,
+    projectedTotalInterest,
+    daysUntilMaturity,
+    totalDays,
+    progressPct,
+    computedStatus
+  };
+}
+
 // تدقيق وتطهير البيانات لمنع الثغرات أو إدخال عناصر مشوهة من ملفات الـ JSON
 function sanitizeState(raw) {
   const def = getDefaultCleanState();
   if (!raw || typeof raw !== "object") return def;
 
   const cleanString = (val, fallback = "") => {
-    if (typeof val === "string") return val.trim();
+    if (typeof val === "string") return val.trim().slice(0, 500);
     if (typeof val === "number" && !isNaN(val)) return String(val).trim();
     return fallback;
   };
@@ -323,16 +536,28 @@ function sanitizeState(raw) {
     const num = Number(val);
     return (Number.isFinite(num) && num >= min) ? num : fallback;
   };
+  const cleanIsoCurrency = (val, fallback = "") => {
+    const c = cleanString(val).toUpperCase();
+    if (!c) return fallback;
+    return (VALID_CURRENCIES.has(c) || /^[A-Z]{3}$/.test(c)) ? c : fallback;
+  };
   const cleanDate = (val) => {
-    if (typeof val === "string" && /^\d{4}-\d{2}-\d{2}/.test(val)) {
+    if (typeof val === "string" && /^\d{4}-\d{2}-\d{2}$/.test(val.slice(0, 10))) {
       return val.substring(0, 10);
     }
     return getLocalTodayStr();
   };
+  const cleanOptionalDate = (val) => {
+    if (typeof val === "string" && /^\d{4}-\d{2}-\d{2}/.test(val.trim())) {
+      const candidate = val.trim().slice(0, 10);
+      return /^\d{4}-\d{2}-\d{2}$/.test(candidate) ? candidate : "";
+    }
+    return "";
+  };
 
   const sanitizeList = (list, validator) => {
     if (!Array.isArray(list)) return [];
-    return list.map(validator).filter(Boolean);
+    return list.slice(0, 10000).map(validator).filter(Boolean);
   };
 
   const cleanIncomes = sanitizeList(raw.personalIncomes, (item, idx) => {
@@ -346,7 +571,7 @@ function sanitizeState(raw) {
       category: cleanString(item.category, "other"),
       amount,
       date: cleanDate(item.date),
-      currency: cleanString(item.currency) || undefined,
+      currency: cleanIsoCurrency(item.currency) || undefined,
       foreignAmount: cleanNumber(item.foreignAmount) || undefined,
       exchangeRate: cleanNumber(item.exchangeRate) || undefined
     };
@@ -363,9 +588,10 @@ function sanitizeState(raw) {
       category: cleanString(item.category, "other"),
       amount,
       date: cleanDate(item.date),
-      currency: cleanString(item.currency) || undefined,
+      currency: cleanIsoCurrency(item.currency) || undefined,
       foreignAmount: cleanNumber(item.foreignAmount) || undefined,
-      exchangeRate: cleanNumber(item.exchangeRate) || undefined
+      exchangeRate: cleanNumber(item.exchangeRate) || undefined,
+      linkedDebtId: cleanId(item.linkedDebtId) || undefined
     };
   });
 
@@ -384,6 +610,32 @@ function sanitizeState(raw) {
       unitPrice,
       purchasePrice,
       karat: item.category === "gold" ? (["24k", "21k", "18k"].includes(item.karat) ? item.karat : "24k") : undefined
+    };
+  });
+
+  const cleanCertificates = sanitizeList(raw.certificates, (item, idx) => {
+    if (!item || typeof item !== "object") return null;
+    const bankName = cleanString(item.bankName);
+    const principal = cleanNumber(item.principal, 0, 0);
+    if (!bankName || principal <= 0) return null;
+    const rateType = item.rateType === "tiered" ? "tiered" : "fixed";
+    const fixedRate = Math.min(100, cleanNumber(item.fixedRate, 0, 0));
+    const yearlyRates = Array.isArray(item.yearlyRates)
+      ? item.yearlyRates.slice(0, 20).map(r => Math.min(100, cleanNumber(r, 0, 0)))
+      : [fixedRate];
+    return {
+      id: cleanId(item.id, `crt-${Date.now()}-${idx}`),
+      bankName,
+      name: cleanString(item.name, ""),
+      principal,
+      currency: cleanIsoCurrency(item.currency, cleanIsoCurrency(raw.settings?.currency, def.settings.currency)),
+      rateType,
+      fixedRate: rateType === "fixed" ? fixedRate : (yearlyRates[0] || fixedRate),
+      yearlyRates: yearlyRates.length > 0 ? yearlyRates : [fixedRate],
+      startDate: cleanDate(item.startDate),
+      maturityDate: cleanDate(item.maturityDate || item.startDate),
+      payoutFreq: ["monthly", "quarterly", "annual", "maturity"].includes(item.payoutFreq) ? item.payoutFreq : "monthly",
+      status: item.status === "redeemed" ? "redeemed" : "active"
     };
   });
 
@@ -412,7 +664,7 @@ function sanitizeState(raw) {
       title: title || "Creator Tx",
       amount,
       date: cleanDate(item.date),
-      currency: cleanString(item.currency) || undefined,
+      currency: cleanIsoCurrency(item.currency) || undefined,
       foreignAmount: cleanNumber(item.foreignAmount) || undefined,
       exchangeRate: cleanNumber(item.exchangeRate) || undefined
     };
@@ -431,12 +683,11 @@ function sanitizeState(raw) {
       title: title || "Freelance Tx",
       amount,
       date: cleanDate(item.date),
-      currency: cleanString(item.currency) || undefined,
+      currency: cleanIsoCurrency(item.currency) || undefined,
       foreignAmount: cleanNumber(item.foreignAmount) || undefined,
       exchangeRate: cleanNumber(item.exchangeRate) || undefined
     };
   });
-
 
   const cleanDebts = sanitizeList(raw.debts, (item, idx) => {
     if (!item || typeof item !== "object") return null;
@@ -452,7 +703,7 @@ function sanitizeState(raw) {
       paidAmount: Math.min(totalAmount, cleanNumber(item.paidAmount, 0, 0)),
       totalInstallments: Math.max(1, Math.round(cleanNumber(item.totalInstallments, 1, 1))),
       paidInstallments: Math.max(0, Math.round(cleanNumber(item.paidInstallments, 0, 0))),
-      dueDate: cleanString(item.dueDate) || ""
+      dueDate: cleanOptionalDate(item.dueDate)
     };
   });
 
@@ -466,7 +717,7 @@ function sanitizeState(raw) {
       title,
       targetAmount,
       savedAmount: cleanNumber(item.savedAmount, 0, 0),
-      targetDate: cleanString(item.targetDate) || ""
+      targetDate: cleanOptionalDate(item.targetDate)
     };
   });
 
@@ -482,7 +733,7 @@ function sanitizeState(raw) {
       return {
         id: cleanId(p.id, `pmt-${Date.now()}-${pIdx}`),
         amount: amt,
-        currency: cleanString(p.currency, ""),
+        currency: cleanIsoCurrency(p.currency, ""),
         foreignAmount: cleanNumber(p.foreignAmount, 0, 0) || undefined,
         exchangeRate: cleanNumber(p.exchangeRate, 1, 0.0001) || 1,
         agreedEquivalent: cleanNumber(p.agreedEquivalent, amt, 0),
@@ -495,7 +746,7 @@ function sanitizeState(raw) {
       title,
       description: cleanString(item.description, ""),
       agreedAmount,
-      currency: cleanString(item.currency, def.settings.currency),
+      currency: cleanIsoCurrency(item.currency, def.settings.currency),
       archived: Boolean(item.archived),
       payments: cleanPayments
     };
@@ -504,25 +755,33 @@ function sanitizeState(raw) {
   const cleanCategoriesArray = (arr, fallbackArr) => {
     if (!Array.isArray(arr)) return fallbackArr;
     const set = new Set();
-    arr.forEach(c => {
+    arr.slice(0, 200).forEach(c => {
       const s = cleanString(c);
       if (s) set.add(s);
     });
     return Array.from(set);
   };
 
+  const rawPayday = Math.round(cleanNumber(raw.settings?.paydayDay, 27, 1));
+  const cleanPayday = Math.min(31, Math.max(1, rawPayday || 27));
+  const ackMonth = /^\d{4}-\d{2}$/.test(String(raw.settings?.lastSalaryAckMonth || "")) ? String(raw.settings.lastSalaryAckMonth) : "";
+
   return {
     isDemoMode: Boolean(raw.isDemoMode),
     settings: {
       lang: ["ar", "en", "es"].includes(raw.settings?.lang) ? raw.settings.lang : def.settings.lang,
-      currency: cleanString(raw.settings?.currency, def.settings.currency),
+      currency: cleanIsoCurrency(raw.settings?.currency, def.settings.currency),
       includeOnline: raw.settings?.includeOnline !== false,
       autoSyncRates: raw.settings?.autoSyncRates !== false,
       freelanceRole: cleanString(raw.settings?.freelanceRole, def.settings.freelanceRole),
       privacyMode: Boolean(raw.settings?.privacyMode),
       theme: raw.settings?.theme === "light" ? "light" : "dark",
       pinEnabled: Boolean(raw.settings?.pinEnabled),
-      pinCode: cleanString(raw.settings?.pinCode)
+      pinCode: cleanString(raw.settings?.pinCode),
+      paydayDay: cleanPayday,
+      lastSalaryAckMonth: ackMonth,
+      lastSalarySnoozeDate: cleanOptionalDate(raw.settings?.lastSalarySnoozeDate),
+      pwaAlertsEnabled: Boolean(raw.settings?.pwaAlertsEnabled)
     },
     rates: {
       usd: cleanNumber(raw.rates?.usd, def.rates.usd, 0.0001),
@@ -534,6 +793,7 @@ function sanitizeState(raw) {
     personalIncomes: cleanIncomes.length > 0 || Array.isArray(raw.personalIncomes) ? cleanIncomes : def.personalIncomes,
     personalObligations: cleanObligations.length > 0 || Array.isArray(raw.personalObligations) ? cleanObligations : def.personalObligations,
     assets: cleanAssets.length > 0 || Array.isArray(raw.assets) ? cleanAssets : def.assets,
+    certificates: cleanCertificates.length > 0 || Array.isArray(raw.certificates) ? cleanCertificates : def.certificates,
     channels: cleanChannels.length > 0 || Array.isArray(raw.channels) ? cleanChannels : def.channels,
     creatorTransactions: cleanCreatorTx.length > 0 || Array.isArray(raw.creatorTransactions) ? cleanCreatorTx : def.creatorTransactions,
     freelanceCats: {
@@ -594,18 +854,28 @@ function isLegacySampleState(state) {
   return Boolean(isOldRole && hasSampleInc && hasSampleExp);
 }
 
-// تنظيف وتثبيت الحالة الفارغة عند الترحيل
-async function persistCleanState(freshState) {
+// كتابة موثوقة تنتظر اكتمال Transaction في IndexedDB لمنع فقد البيانات عند إغلاق تطبيق PWA
+async function writeStateToIndexedDB(statePayload) {
   try {
     if (!dbInstance) await openIndexedDB();
-    if (dbInstance) {
+    if (!dbInstance) return false;
+    return await new Promise((resolve) => {
       const tx = dbInstance.transaction(STORE_NAME, "readwrite");
       const store = tx.objectStore(STORE_NAME);
-      store.put(freshState, "app_state");
-    }
+      store.put(statePayload, "app_state");
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
+    });
   } catch (e) {
-    console.warn("Clean state persist error:", e);
+    console.warn("IndexedDB write error:", e);
+    return false;
   }
+}
+
+// تنظيف وتثبيت الحالة الفارغة عند الترحيل
+async function persistCleanState(freshState) {
+  await writeStateToIndexedDB(freshState);
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(freshState));
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({
@@ -662,8 +932,8 @@ async function loadStoredState() {
 async function ensureHashedPinState(state) {
   if (state && state.settings && state.settings.pinCode) {
     const rawPin = String(state.settings.pinCode).trim();
-    if (/^\d{4}$/.test(rawPin)) {
-      state.settings.pinCode = await hashPinCode(rawPin);
+    if (/^\d{4,6}$/.test(rawPin)) {
+      state.settings.pinCode = await createSaltedPinHash(rawPin);
       await persistCleanState(state);
     }
   }
@@ -671,19 +941,10 @@ async function ensureHashedPinState(state) {
 }
 
 async function persistState() {
-  // 1. IndexedDB هو المخزن الأساسي (يتحمل مئات الميجابايت دون قيود الـ 5MB)
-  try {
-    if (!dbInstance) await openIndexedDB();
-    if (dbInstance) {
-      const tx = dbInstance.transaction(STORE_NAME, "readwrite");
-      const store = tx.objectStore(STORE_NAME);
-      store.put(appState, "app_state");
-    }
-  } catch (e) {
-    console.warn("IndexedDB write error:", e);
-  }
+  // 1. IndexedDB هو المخزن الأساسي (مع انتظار اكتمال المعاملة فعلياً على القرص)
+  await writeStateToIndexedDB(appState);
 
-  // 2. LocalStorage يُستخدم بحذر: حفظ الإعدادات الخفيفة دائماً، وحفظ البيانات الكاملة إن أمكن دون تعريض التطبيق للتوقف
+  // 2. LocalStorage يُستخدم بحذر: حفظ الإعدادات الخفيفة دائماً، وحفظ البيانات الكاملة إن أمكن
   try {
     if (appState && appState.settings) {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify({

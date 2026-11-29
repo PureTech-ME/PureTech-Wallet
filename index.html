@@ -187,6 +187,18 @@
 
             <button
               type="button"
+              id="btnOpenAlerts"
+              data-i18n-aria="aria_open_alerts"
+              data-i18n-title="alerts_modal_title"
+              aria-label="Open reminders and alerts hub"
+              class="relative w-9 h-9 flex items-center justify-center bg-surface hover:bg-well border border-hairline rounded-xl transition-colors text-subink hover:text-brand-400"
+            >
+              <i class="fa-regular fa-bell text-sm" aria-hidden="true"></i>
+              <span id="alertsBadgeDot" class="hidden absolute -top-1 -end-1 min-w-[18px] h-[18px] px-1 rounded-full bg-copper-600 text-white font-mono text-[10px] font-bold flex items-center justify-center leading-none border border-canvas num-tabular">0</span>
+            </button>
+
+            <button
+              type="button"
               id="btnQuickLock"
               data-i18n-title="btn_lock_now"
               aria-label="Lock wallet"
@@ -334,6 +346,31 @@
       >
         تصفير والبدء ببياناتي
       </button>
+    </div>
+
+    <!-- Gentle Salary Payday Check-In Banner (Shows on/after client's paydayDay each month) -->
+    <div id="paydayCheckinBanner" class="hidden atlas-card bg-copper-soft px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 no-print">
+      <div class="flex items-center gap-3 min-w-0">
+        <span class="w-9 h-9 rounded-xl bg-surface border border-hairline flex items-center justify-center text-copper shrink-0" aria-hidden="true">
+          <i class="fa-solid fa-sack-dollar"></i>
+        </span>
+        <div class="min-w-0">
+          <h2 class="text-xs font-bold text-ink" data-i18n="payday_banner_title">موعد راتب هذا الشهر</h2>
+          <p class="text-xs text-subink mt-0.5" data-i18n="payday_banner_desc">هل استلمت راتب هذا الشهر بالفعل؟ يمكنك تسجيله الآن أو تأجيل التذكير.</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button type="button" id="btnSalaryLogNow" class="px-3.5 py-2 rounded-xl atlas-btn-accent text-xs font-bold inline-flex items-center gap-1.5">
+          <i class="fa-solid fa-plus" aria-hidden="true"></i>
+          <span data-i18n="btn_salary_received">نعم، سجّل الراتب</span>
+        </button>
+        <button type="button" id="btnSalaryAlreadyLogged" class="px-3 py-2 rounded-xl bg-surface hover:bg-well border border-hairline text-xs font-bold text-positive transition-colors" data-i18n="btn_salary_already_logged">
+          تم بالفعل
+        </button>
+        <button type="button" id="btnSalarySnooze" class="px-3 py-2 rounded-xl bg-surface hover:bg-well border border-hairline text-xs font-semibold text-subink transition-colors" data-i18n="btn_salary_snooze">
+          ليس بعد
+        </button>
+      </div>
     </div>
 
     <!-- Lightweight Quiet Context Strip (Replaces heavy forex bar at top) -->
@@ -592,6 +629,22 @@
           <span data-i18n="equation_banner_title">معادلة السيولة النقدية الشخصية المباشرة</span>
         </h2>
         <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface border border-hairline text-xs">
+            <i class="fa-regular fa-calendar-check text-brand-400 shrink-0" aria-hidden="true"></i>
+            <label for="paydayDayInput" class="font-semibold text-subink whitespace-nowrap" data-i18n="payday_setting_label">تاريخ استلام الراتب</label>
+            <input
+              type="number"
+              id="paydayDayInput"
+              name="payday_day"
+              min="1"
+              max="31"
+              step="1"
+              inputmode="numeric"
+              autocomplete="off"
+              value="27"
+              class="w-14 atlas-input px-2 py-1 text-center font-mono text-base sm:text-xs font-bold"
+            />
+          </div>
           <button
             type="button"
             id="btnCloneRecurring"
@@ -968,6 +1021,44 @@
           </table>
         </div>
         <div id="assetsPagination" class="px-6 py-3 border-t border-hairline/80 flex flex-wrap items-center justify-between gap-2 empty:hidden"></div>
+      </div>
+
+      <!-- Bank & Investment Certificates Module (Fixed & Multi-Year Variable Rates + Maturity Alerts) -->
+      <div id="certificatesSection" class="atlas-card p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="min-w-0">
+            <h3 class="font-display text-base font-bold text-ink flex items-center gap-2">
+              <i class="fa-solid fa-building-columns text-brand-400" aria-hidden="true"></i>
+              <span data-i18n="certs_section_title">الشهادات البنكية والودائع الاستثمارية</span>
+            </h3>
+            <p class="text-xs text-subink mt-0.5" data-i18n="certs_section_sub">سجّل المبلغ المودع، نوع الفائدة (ثابتة أو متغيرة سنوياً)، اسم البنك، وتاريخ الربط والفك مع تنبيهات الاستحقاق</p>
+          </div>
+          <button
+            type="button"
+            id="btnOpenAddCert"
+            class="px-4 py-2.5 rounded-xl atlas-btn-primary text-xs font-bold inline-flex items-center gap-2 shrink-0"
+          >
+            <i class="fa-solid fa-plus" aria-hidden="true"></i>
+            <span data-i18n="btn_add_cert">إضافة شهادة بنكية</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-center">
+          <div class="atlas-well p-4">
+            <span class="text-xs text-subink block" data-i18n="certs_total_principal">إجمالي الشهادات النشطة</span>
+            <strong id="certsTotalPrincipal" class="font-mono text-lg font-bold text-ink block mt-1 blur-sensitive num-tabular">0</strong>
+          </div>
+          <div class="atlas-well p-4">
+            <span class="text-xs text-subink block" data-i18n="certs_est_monthly_yield">العائد الشهري التقديري الحالي</span>
+            <strong id="certsEstMonthlyYield" class="font-mono text-lg font-bold text-positive block mt-1 blur-sensitive num-tabular">0</strong>
+          </div>
+          <div class="atlas-well p-4">
+            <span class="text-xs text-subink block" data-i18n="certs_est_annual_yield">العائد السنوي الفعلي</span>
+            <strong id="certsEstAnnualYield" class="font-mono text-lg font-bold text-brand-400 block mt-1 blur-sensitive num-tabular">0</strong>
+          </div>
+        </div>
+
+        <div id="certificatesGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
       </div>
     </section>
 
@@ -1618,6 +1709,10 @@
           <span class="flex items-center gap-3 text-xs font-bold text-ink"><i class="fa-solid fa-coins text-copper w-4 text-center" aria-hidden="true"></i><span data-i18n="quick_log_asset">أصل مالي / ذهب / عملة</span></span>
           <i class="fa-solid fa-chevron-right rtl:rotate-180 text-xs text-subink" aria-hidden="true"></i>
         </button>
+        <button type="button" data-quick-action="certificate" class="w-full flex items-center justify-between p-3.5 rounded-xl atlas-well hover:border-[var(--color-border-strong)] text-start transition-colors">
+          <span class="flex items-center gap-3 text-xs font-bold text-ink"><i class="fa-solid fa-building-columns text-brand-400 w-4 text-center" aria-hidden="true"></i><span data-i18n="quick_log_cert">شهادة بنكية / استثمارية</span></span>
+          <i class="fa-solid fa-chevron-right rtl:rotate-180 text-xs text-subink" aria-hidden="true"></i>
+        </button>
         <button type="button" data-quick-action="creator" class="w-full flex items-center justify-between p-3.5 rounded-xl atlas-well hover:border-[var(--color-border-strong)] text-start transition-colors">
           <span class="flex items-center gap-3 text-xs font-bold text-ink"><i class="fa-solid fa-clapperboard text-brand-400 w-4 text-center" aria-hidden="true"></i><span data-i18n="quick_log_creator">معاملة قناة محتوى</span></span>
           <i class="fa-solid fa-chevron-right rtl:rotate-180 text-xs text-subink" aria-hidden="true"></i>
@@ -1672,9 +1767,17 @@
             <input type="date" id="txDateInput" name="tx_date" autocomplete="off" required class="w-full atlas-input px-3 py-2 text-sm font-mono" />
           </div>
         </div>
-        <div id="txConversionInfo" class="hidden text-xs font-mono text-brand-400 bg-well px-3 py-2 rounded-xl">
-          <span data-i18n="currency_converted_info">يعادل بالعملة الأساسية:</span>
-          <strong id="txConvertedVal" class="font-bold"></strong>
+        <div id="txConversionInfo" class="hidden text-xs font-mono text-brand-400 bg-well px-3 py-2.5 rounded-xl space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span data-i18n="currency_converted_info">يعادل بالعملة الأساسية:</span>
+              <strong id="txConvertedVal" class="font-bold"></strong>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <label for="txHistRateInput" class="text-[11px] font-sans text-subink" data-i18n="label_tx_hist_rate">سعر الصرف:</label>
+              <input type="number" step="0.0001" min="0.0001" id="txHistRateInput" name="tx_hist_rate" autocomplete="off" inputmode="decimal" class="w-24 atlas-input px-2 py-1 text-base sm:text-xs font-mono text-ink" />
+            </div>
+          </div>
         </div>
         <div>
           <div class="flex items-center justify-between mb-1">
@@ -1741,8 +1844,12 @@
         </div>
         <div>
           <label for="assetPurchasePriceInput" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_asset_purchase_price">تكلفة الشراء الأصلية (اختياري)</label>
-          <input type="number" step="0.01" min="0" id="assetPurchasePriceInput" name="asset_purchase_price" autocomplete="off" inputmode="decimal" data-i18n-placeholder="placeholder_purchase_price" class="w-full atlas-input px-3 py-2 text-sm font-mono" placeholder="نفس سعر الوحدة إذا ترك فارغاً" />
+          <input type="number" step="0.01" min="0" id="assetPurchasePriceInput" name="asset_purchase_price" autocomplete="off" inputmode="decimal" data-i18n-placeholder="placeholder_purchase_price" class="w-full atlas-input px-3 py-2 text-base sm:text-sm font-mono" placeholder="نفس سعر الوحدة إذا ترك فارغاً" />
         </div>
+        <label id="assetDeductCashWrap" for="assetDeductCashCheck" class="flex items-center gap-2.5 cursor-pointer select-none pt-1">
+          <input type="checkbox" id="assetDeductCashCheck" name="asset_deduct_cash" class="w-4 h-4 rounded accent-[var(--color-primary-solid)]" />
+          <span class="text-xs text-ink font-medium" data-i18n="asset_deduct_cash_label">خصم تكلفة الشراء من السيولة النقدية تلقائياً (قيد متوازن)</span>
+        </label>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" class="close-modal px-4 py-2 rounded-xl bg-well text-ink border border-hairline text-xs font-bold" data-i18n="btn_cancel">إلغاء</button>
           <button type="submit" class="px-5 py-2 rounded-xl atlas-btn-copper text-xs font-bold" data-i18n="btn_save">حفظ</button>
@@ -1844,9 +1951,17 @@
             <option value="pending" data-i18n="opt_pending_receivable">مستحق / قيد التحصيل</option>
           </select>
         </div>
-        <div id="creatorConversionInfo" class="hidden text-xs font-mono text-brand-400 bg-well px-3 py-2 rounded-xl">
-          <span data-i18n="currency_converted_info">يعادل بالعملة الأساسية:</span>
-          <strong id="creatorConvertedVal" class="font-bold"></strong>
+        <div id="creatorConversionInfo" class="hidden text-xs font-mono text-brand-400 bg-well px-3 py-2.5 rounded-xl space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span data-i18n="currency_converted_info">يعادل بالعملة الأساسية:</span>
+              <strong id="creatorConvertedVal" class="font-bold"></strong>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <label for="creatorTxHistRateInput" class="text-[11px] font-sans text-subink" data-i18n="label_tx_hist_rate">سعر الصرف:</label>
+              <input type="number" step="0.0001" min="0.0001" id="creatorTxHistRateInput" name="creator_tx_hist_rate" autocomplete="off" inputmode="decimal" class="w-24 atlas-input px-2 py-1 text-base sm:text-xs font-mono text-ink" />
+            </div>
+          </div>
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" class="close-modal px-4 py-2 rounded-xl bg-well text-ink border border-hairline text-xs font-bold" data-i18n="btn_cancel">إلغاء</button>
@@ -1909,9 +2024,17 @@
             <option value="pending" data-i18n="opt_pending_receivable">مستحق / قيد التحصيل</option>
           </select>
         </div>
-        <div id="flConversionInfo" class="hidden text-xs font-mono text-ocean bg-well px-3 py-2 rounded-xl">
-          <span data-i18n="currency_converted_info">يعادل بالعملة الأساسية:</span>
-          <strong id="flConvertedVal" class="font-bold"></strong>
+        <div id="flConversionInfo" class="hidden text-xs font-mono text-ocean bg-well px-3 py-2.5 rounded-xl space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span data-i18n="currency_converted_info">يعادل بالعملة الأساسية:</span>
+              <strong id="flConvertedVal" class="font-bold"></strong>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <label for="flTxHistRateInput" class="text-[11px] font-sans text-subink" data-i18n="label_tx_hist_rate">سعر الصرف:</label>
+              <input type="number" step="0.0001" min="0.0001" id="flTxHistRateInput" name="fl_tx_hist_rate" autocomplete="off" inputmode="decimal" class="w-24 atlas-input px-2 py-1 text-base sm:text-xs font-mono text-ink" />
+            </div>
+          </div>
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" class="close-modal px-4 py-2 rounded-xl bg-well text-ink border border-hairline text-xs font-bold" data-i18n="btn_cancel">إلغاء</button>
@@ -2332,6 +2455,124 @@
           نسيت رمز المرور؟
         </button>
       </div>
+    </div>
+  </div>
+
+  <!-- 15.5. Smart Reminders & Maturities Hub Modal -->
+  <div id="alertsModal" role="dialog" aria-modal="true" aria-labelledby="alertsModalTitle" class="modal-backdrop fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4 no-print">
+    <div class="atlas-dialog max-w-lg w-full p-6 space-y-4 max-h-[90dvh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <h3 id="alertsModalTitle" class="font-display text-base font-bold text-ink flex items-center gap-2">
+            <i class="fa-regular fa-bell text-copper" aria-hidden="true"></i>
+            <span data-i18n="alerts_modal_title">مركز التنبيهات والمواعيد الذكية</span>
+          </h3>
+          <p class="text-xs text-subink mt-0.5" data-i18n="alerts_modal_sub">متابعة استلام الراتب، الأقساط القريبة، سقف الميزانية 80%، ومواعيد فك الشهادات</p>
+        </div>
+        <button type="button" data-i18n-aria="aria_close_modal" aria-label="Close" class="close-modal w-9 h-9 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well shrink-0">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 atlas-well px-3.5 py-2.5 text-xs">
+        <span class="text-subink font-medium" id="pwaAlertPermStatus">PWA</span>
+        <button type="button" id="btnEnablePwaAlerts" class="px-3 py-1.5 rounded-lg atlas-btn-primary text-xs font-bold inline-flex items-center gap-1.5">
+          <i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i>
+          <span data-i18n="btn_enable_pwa_alerts">تفعيل إشعارات الجهاز (PWA)</span>
+        </button>
+      </div>
+
+      <div id="alertsModalList" class="space-y-3"></div>
+    </div>
+  </div>
+
+  <!-- 15.6. Bank & Investment Certificate Modal -->
+  <div id="certModal" role="dialog" aria-modal="true" aria-labelledby="certModalTitle" class="modal-backdrop fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4 no-print">
+    <div class="atlas-dialog max-w-lg w-full p-6 space-y-4 max-h-[90dvh] overflow-y-auto">
+      <div class="flex items-center justify-between gap-2">
+        <h3 id="certModalTitle" class="font-display text-base font-bold text-ink" data-i18n="modal_cert_title">تسجيل شهادة بنكية / استثمارية</h3>
+        <button type="button" data-i18n-aria="aria_close_modal" aria-label="Close" class="close-modal w-9 h-9 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
+      <form id="certForm" class="space-y-3.5">
+        <input type="hidden" id="certEditId" name="cert_edit_id" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="certBankInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_cert_bank">اسم البنك / المؤسسة</label>
+            <input type="text" id="certBankInput" name="cert_bank" autocomplete="off" data-i18n-placeholder="placeholder_cert_bank" required class="w-full atlas-input px-3 py-2 text-base sm:text-sm" placeholder="مثال: البنك الأهلي المصري / بنك مصر" />
+          </div>
+          <div>
+            <label for="certNameInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_cert_name">اسم أو وصف الشهادة (اختياري)</label>
+            <input type="text" id="certNameInput" name="cert_name" autocomplete="off" data-i18n-placeholder="placeholder_cert_name" class="w-full atlas-input px-3 py-2 text-base sm:text-sm" placeholder="مثال: البلاتينية المتدرجة 3 سنوات" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label for="certPrincipalInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_cert_principal">المبلغ المودع (رأس المال)</label>
+            <input type="number" step="0.01" min="0.01" id="certPrincipalInput" name="cert_principal" autocomplete="off" inputmode="decimal" required class="w-full atlas-input px-3 py-2 text-base sm:text-sm font-mono" placeholder="100000" />
+          </div>
+          <div>
+            <label for="certCurrencySelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_tx_currency">عملة المعاملة:</label>
+            <select id="certCurrencySelect" name="cert_currency" class="w-full atlas-input px-3 py-2 text-base sm:text-sm">
+              <option value="BASE" id="certCurrencyBaseOpt">الأساسية</option>
+              <option value="USD">USD ($)</option>
+              <option value="EUR">EUR (€)</option>
+            </select>
+          </div>
+          <div>
+            <label for="certPayoutFreqSelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_cert_payout_freq">دورية صرف العائد</label>
+            <select id="certPayoutFreqSelect" name="cert_payout_freq" class="w-full atlas-input px-3 py-2 text-base sm:text-sm">
+              <option value="monthly" data-i18n="opt_payout_monthly">شهري</option>
+              <option value="quarterly" data-i18n="opt_payout_quarterly">ربع سنوي</option>
+              <option value="annual" data-i18n="opt_payout_annual">سنوي</option>
+              <option value="maturity" data-i18n="opt_payout_maturity">تراكمي عند الفك</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="certStartDateInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_cert_start_date">تاريخ ربط الشهادة</label>
+            <input type="date" id="certStartDateInput" name="cert_start_date" autocomplete="off" required class="w-full atlas-input px-3 py-2 text-base sm:text-sm font-mono" />
+          </div>
+          <div>
+            <label for="certMaturityDateInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_cert_maturity_date">تاريخ فك الشهادة</label>
+            <input type="date" id="certMaturityDateInput" name="cert_maturity_date" autocomplete="off" required class="w-full atlas-input px-3 py-2 text-base sm:text-sm font-mono" />
+          </div>
+        </div>
+
+        <div>
+          <label for="certRateTypeSelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_cert_rate_type">نوع العائد السنوي</label>
+          <select id="certRateTypeSelect" name="cert_rate_type" class="w-full atlas-input px-3 py-2 text-base sm:text-sm font-semibold">
+            <option value="fixed" data-i18n="opt_rate_fixed">فائدة ثابتة (نسبة موحدة طوال المدة)</option>
+            <option value="tiered" data-i18n="opt_rate_tiered">فائدة متغيرة / متدرجة كل سنة</option>
+          </select>
+        </div>
+
+        <div id="certFixedRateBox">
+          <label for="certFixedRateInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_cert_fixed_rate">نسبة الفائدة السنوية الثابتة (%)</label>
+          <input type="number" step="0.01" min="0" max="100" id="certFixedRateInput" name="cert_fixed_rate" autocomplete="off" inputmode="decimal" class="w-full atlas-input px-3 py-2 text-base sm:text-sm font-mono" placeholder="17" />
+        </div>
+
+        <div id="certTieredRatesBox" class="hidden atlas-well p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-ink" data-i18n="label_cert_yearly_rates">نسبة الفائدة لكل سنة (%)</span>
+            <button type="button" id="btnAddCertYear" class="px-2.5 py-1 rounded-lg atlas-btn-primary text-xs font-bold" data-i18n="btn_add_cert_year">
+              + إضافة سنة
+            </button>
+          </div>
+          <div id="certYearlyRatesList" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+        </div>
+
+        <div id="certLivePreview" class="hidden atlas-well px-3.5 py-2.5 text-xs font-mono text-brand-400"></div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" class="close-modal px-4 py-2 rounded-xl bg-well text-ink border border-hairline text-xs font-bold" data-i18n="btn_cancel">إلغاء</button>
+          <button type="submit" class="px-5 py-2 rounded-xl atlas-btn-primary text-xs font-bold" data-i18n="btn_save_cert">حفظ الشهادة</button>
+        </div>
+      </form>
     </div>
   </div>
 

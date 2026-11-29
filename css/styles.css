@@ -350,6 +350,12 @@ html.light-theme .atlas-hero {
   transition: border-color 150ms var(--ease-out-expo), box-shadow 150ms var(--ease-out-expo);
 }
 
+@media (max-width: 639px) {
+  .atlas-input {
+    font-size: 1rem;
+  }
+}
+
 .atlas-input::placeholder {
   color: var(--color-muted-foreground);
   opacity: 0.85;

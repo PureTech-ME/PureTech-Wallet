@@ -20,8 +20,9 @@ function getCalculatedGoldRate(karat = "24k") {
   const factor = karat === "21k" ? (21 / 24) : (karat === "18k" ? (18 / 24) : 1);
   const rawPrice = base24k * factor;
   const curr = appState?.settings?.currency || "USD";
-  return (curr === "USD" || curr === "EUR" || base24k < 1000)
-    ? Number(rawPrice.toFixed(2))
+  const dec = typeof getCurrencyDecimals === "function" ? getCurrencyDecimals(curr) : 2;
+  return (curr === "USD" || curr === "EUR" || dec >= 3 || base24k < 1000)
+    ? Number(rawPrice.toFixed(dec))
     : Math.round(rawPrice);
 }
 
@@ -136,19 +137,32 @@ function debounce(func, wait = 180) {
   };
 }
 
-// Currency Formatter - Strictly formats all numbers using Western/English numerals (1, 2, 3...)
+// Currency Formatter - Respects currency decimal precision (e.g. 3 decimals for KWD/OMR) and Western numerals
 function formatMoney(amount, forceRaw = false) {
   const curr = appState?.settings?.currency || "EGP";
   if (appState?.settings?.privacyMode && !forceRaw) {
     return `•••••• ${curr}`;
   }
+  const dec = typeof getCurrencyDecimals === "function" ? getCurrencyDecimals(curr) : 2;
   const num = Number(amount || 0);
-  const val = Math.abs(num) < 0.005 ? 0 : num;
-  const formatted = val.toLocaleString("en-US", { 
-    minimumFractionDigits: 2, 
-    maximumFractionDigits: 2 
+  const epsilon = dec >= 3 ? 0.0005 : 0.005;
+  const rounded = typeof roundCurrency === "function" ? roundCurrency(num, curr) : num;
+  const val = Math.abs(rounded) < epsilon ? 0 : rounded;
+  const formatted = val.toLocaleString("en-US", {
+    minimumFractionDigits: dec,
+    maximumFractionDigits: dec
   });
   return `${formatted} ${curr}`;
+}
+
+function formatForeignMoney(amount, currencyCode, forceRaw = false) {
+  const safeCurr = escapeHtml(currencyCode || "");
+  if (appState?.settings?.privacyMode && !forceRaw) {
+    return safeCurr ? `•••••• ${safeCurr}` : "••••••";
+  }
+  const dec = typeof getCurrencyDecimals === "function" ? getCurrencyDecimals(currencyCode) : 2;
+  const rounded = typeof roundCurrency === "function" ? roundCurrency(amount, currencyCode) : Number(amount || 0);
+  return `${rounded.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec })}${safeCurr ? ` ${safeCurr}` : ""}`;
 }
 
 // Custom Confirmation Dialog
@@ -274,12 +288,18 @@ function renderPagination(containerId, target, currentPage, totalItems, pageSize
   `;
 }
 
-// Calculations & Data Aggregation
+// Calculations & Data Aggregation (Minor-unit precise + Bank Certificates + Net Equity Balance)
 function calculateFinancials() {
+  const baseCurr = appState?.settings?.currency || "EGP";
+  const sumBase = (vals) => (typeof sumCurrencyValues === "function"
+    ? sumCurrencyValues(vals, baseCurr)
+    : vals.reduce((a, b) => a + Number(b || 0), 0));
+  const rBase = (v) => (typeof roundCurrency === "function" ? roundCurrency(v, baseCurr) : Number(v || 0));
+
   // All-time cumulative personal totals (preserves total wallet liquidity and portfolio net worth)
-  const allTimePersonalIncome = appState.personalIncomes.reduce((acc, item) => acc + Number(item.amount || 0), 0);
-  const allTimePersonalObligations = appState.personalObligations.reduce((acc, item) => acc + Number(item.amount || 0), 0);
-  const allTimePersonalNet = allTimePersonalIncome - allTimePersonalObligations;
+  const allTimePersonalIncome = sumBase(appState.personalIncomes.map(item => Number(item.amount || 0)));
+  const allTimePersonalObligations = sumBase(appState.personalObligations.map(item => Number(item.amount || 0)));
+  const allTimePersonalNet = rBase(allTimePersonalIncome - allTimePersonalObligations);
 
   // Selected period totals (for the Live Personal Monthly Cashflow Equation)
   const selectedPeriod = paginationState.selectedPeriod;
@@ -292,82 +312,93 @@ function calculateFinancials() {
     ? appState.personalObligations.filter(exp => (exp.date || "").startsWith(selectedPeriod))
     : appState.personalObligations);
 
-  const personalIncome = periodIncomes.reduce((acc, item) => acc + Number(item.amount || 0), 0);
-  const personalObligations = periodObligations.reduce((acc, item) => acc + Number(item.amount || 0), 0);
-  const personalNet = personalIncome - personalObligations;
+  const personalIncome = sumBase(periodIncomes.map(item => Number(item.amount || 0)));
+  const personalObligations = sumBase(periodObligations.map(item => Number(item.amount || 0)));
+  const personalNet = rBase(personalIncome - personalObligations);
 
   let allTimeCreatorRev = 0;
   let allTimeCreatorExp = 0;
   let creatorPendingRev = 0;
+  const allCRevVals = [];
+  const allCExpVals = [];
+  const cPendVals = [];
   appState.creatorTransactions.forEach((tx) => {
     if (tx.flow === "revenue") {
-      if (tx.status === "pending") creatorPendingRev += Number(tx.amount || 0);
-      else allTimeCreatorRev += Number(tx.amount || 0);
+      if (tx.status === "pending") cPendVals.push(Number(tx.amount || 0));
+      else allCRevVals.push(Number(tx.amount || 0));
     } else {
-      if (tx.status !== "pending") allTimeCreatorExp += Number(tx.amount || 0);
+      if (tx.status !== "pending") allCExpVals.push(Number(tx.amount || 0));
     }
   });
-  const allTimeCreatorNet = allTimeCreatorRev - allTimeCreatorExp;
+  allTimeCreatorRev = sumBase(allCRevVals);
+  allTimeCreatorExp = sumBase(allCExpVals);
+  creatorPendingRev = sumBase(cPendVals);
+  const allTimeCreatorNet = rBase(allTimeCreatorRev - allTimeCreatorExp);
 
   const periodCreatorTx = isPeriodFiltered
     ? appState.creatorTransactions.filter(tx => (tx.date || "").startsWith(selectedPeriod))
     : appState.creatorTransactions;
-  let creatorRev = 0;
-  let creatorExp = 0;
+  const cRevVals = [];
+  const cExpVals = [];
   periodCreatorTx.forEach((tx) => {
     if (tx.status === "pending") return;
-    if (tx.flow === "revenue") creatorRev += Number(tx.amount || 0);
-    else creatorExp += Number(tx.amount || 0);
+    if (tx.flow === "revenue") cRevVals.push(Number(tx.amount || 0));
+    else cExpVals.push(Number(tx.amount || 0));
   });
-  const creatorNet = creatorRev - creatorExp;
+  const creatorRev = sumBase(cRevVals);
+  const creatorExp = sumBase(cExpVals);
+  const creatorNet = rBase(creatorRev - creatorExp);
 
-  let allTimeFreelanceRev = 0;
-  let allTimeFreelanceExp = 0;
-  let freelancePendingRev = 0;
+  const allFRevVals = [];
+  const allFExpVals = [];
+  const fPendVals = [];
   appState.freelanceTransactions.forEach((tx) => {
     if (tx.flow === "income") {
-      if (tx.status === "pending") freelancePendingRev += Number(tx.amount || 0);
-      else allTimeFreelanceRev += Number(tx.amount || 0);
+      if (tx.status === "pending") fPendVals.push(Number(tx.amount || 0));
+      else allFRevVals.push(Number(tx.amount || 0));
     } else {
-      if (tx.status !== "pending") allTimeFreelanceExp += Number(tx.amount || 0);
+      if (tx.status !== "pending") allFExpVals.push(Number(tx.amount || 0));
     }
   });
-
-  // Include received Freelance Project milestone payments in Freelance Inflow
   (appState.freelanceProjects || []).forEach((prj) => {
     (prj.payments || []).forEach((pmt) => {
-      allTimeFreelanceRev += Number(pmt.amount || 0);
+      allFRevVals.push(Number(pmt.amount || 0));
     });
   });
-  const allTimeFreelanceNet = allTimeFreelanceRev - allTimeFreelanceExp;
+  const allTimeFreelanceRev = sumBase(allFRevVals);
+  const allTimeFreelanceExp = sumBase(allFExpVals);
+  const freelancePendingRev = sumBase(fPendVals);
+  const allTimeFreelanceNet = rBase(allTimeFreelanceRev - allTimeFreelanceExp);
 
   const periodFreelanceTx = isPeriodFiltered
     ? appState.freelanceTransactions.filter(tx => (tx.date || "").startsWith(selectedPeriod))
     : appState.freelanceTransactions;
-  let freelanceRev = 0;
-  let freelanceExp = 0;
+  const fRevVals = [];
+  const fExpVals = [];
   periodFreelanceTx.forEach((tx) => {
     if (tx.status === "pending") return;
-    if (tx.flow === "income") freelanceRev += Number(tx.amount || 0);
-    else freelanceExp += Number(tx.amount || 0);
+    if (tx.flow === "income") fRevVals.push(Number(tx.amount || 0));
+    else fExpVals.push(Number(tx.amount || 0));
   });
   (appState.freelanceProjects || []).forEach((prj) => {
     (prj.payments || []).forEach((pmt) => {
       if (!isPeriodFiltered || (pmt.date || "").startsWith(selectedPeriod)) {
-        freelanceRev += Number(pmt.amount || 0);
+        fRevVals.push(Number(pmt.amount || 0));
       }
     });
   });
-  const freelanceNet = freelanceRev - freelanceExp;
+  const freelanceRev = sumBase(fRevVals);
+  const freelanceExp = sumBase(fExpVals);
+  const freelanceNet = rBase(freelanceRev - freelanceExp);
 
-  const allTimeOnlineNet = allTimeCreatorNet + allTimeFreelanceNet;
-  const onlineNet = creatorNet + freelanceNet;
+  const allTimeOnlineNet = rBase(allTimeCreatorNet + allTimeFreelanceNet);
+  const onlineNet = rBase(creatorNet + freelanceNet);
 
-  const liquidCash = appState.settings.includeOnline 
-    ? allTimePersonalNet + allTimeOnlineNet 
+  const liquidCash = appState.settings.includeOnline
+    ? rBase(allTimePersonalNet + allTimeOnlineNet)
     : allTimePersonalNet;
   const periodLiquidCash = appState.settings.includeOnline
-    ? personalNet + onlineNet
+    ? rBase(personalNet + onlineNet)
     : personalNet;
 
   let totalAssetsValue = 0;
@@ -378,6 +409,7 @@ function calculateFinancials() {
     gold: 0,
     stocks: 0,
     realestate: 0,
+    certificates: 0,
     other: 0
   };
 
@@ -390,28 +422,56 @@ function calculateFinancials() {
     }
 
     const qty = Number(asset.quantity || 0);
-    const val = qty * currentUnitPrice;
-    const purchasePrice = (asset.purchasePrice !== undefined && asset.purchasePrice !== null && asset.purchasePrice !== '') ? Number(asset.purchasePrice) : ((asset.unitPrice !== undefined && asset.unitPrice !== null && asset.unitPrice !== '') ? Number(asset.unitPrice) : currentUnitPrice);
-    totalAssetsCost += (qty * purchasePrice);
+    const val = rBase(qty * currentUnitPrice);
+    const purchasePrice = (asset.purchasePrice !== undefined && asset.purchasePrice !== null && asset.purchasePrice !== '')
+      ? Number(asset.purchasePrice)
+      : ((asset.unitPrice !== undefined && asset.unitPrice !== null && asset.unitPrice !== '') ? Number(asset.unitPrice) : currentUnitPrice);
+    totalAssetsCost = rBase(totalAssetsCost + (qty * purchasePrice));
 
-    totalAssetsValue += val;
+    totalAssetsValue = rBase(totalAssetsValue + val);
     if (assetValues[asset.category] !== undefined) {
-      assetValues[asset.category] += val;
+      assetValues[asset.category] = rBase(assetValues[asset.category] + val);
     } else {
-      assetValues.other += val;
+      assetValues.other = rBase(assetValues.other + val);
     }
   });
 
-  // Debts & Installments Impact
+  // Active Bank & Investment Certificates (Included in Total Assets Value & Wealth Allocation)
+  let certsPrincipalTotal = 0;
+  let certMonthlyYieldTotal = 0;
+  let certAnnualYieldTotal = 0;
+  const todayStr = typeof getLocalTodayStr === "function" ? getLocalTodayStr() : new Date().toISOString().slice(0, 10);
+  (appState.certificates || []).forEach((cert) => {
+    if (cert.status === "redeemed") return;
+    const certCurr = cert.currency || baseCurr;
+    let fxMultiplier = 1;
+    if (certCurr !== baseCurr) {
+      if (certCurr === "USD") fxMultiplier = Number(appState.rates.usd) || 1;
+      else if (certCurr === "EUR") fxMultiplier = Number(appState.rates.eur) || 1;
+    }
+    const basePrincipal = rBase(Number(cert.principal || 0) * fxMultiplier);
+    certsPrincipalTotal = rBase(certsPrincipalTotal + basePrincipal);
+    assetValues.certificates = rBase(assetValues.certificates + basePrincipal);
+    totalAssetsValue = rBase(totalAssetsValue + basePrincipal);
+    totalAssetsCost = rBase(totalAssetsCost + basePrincipal);
+
+    const metrics = typeof getCertificateMetrics === "function" ? getCertificateMetrics(cert, todayStr) : null;
+    if (metrics) {
+      certMonthlyYieldTotal = rBase(certMonthlyYieldTotal + (metrics.monthlyYield * fxMultiplier));
+      certAnnualYieldTotal = rBase(certAnnualYieldTotal + (metrics.annualYield * fxMultiplier));
+    }
+  });
+
+  // Debts & Installments Net Impact (Assets/Receivables - Liabilities)
   let totalOwedByMe = 0;
   let totalOwedToMe = 0;
   (appState.debts || []).forEach((d) => {
-    const rem = Math.max(0, Number(d.totalAmount || 0) - Number(d.paidAmount || 0));
-    if (d.direction === "owed_to_me") totalOwedToMe += rem;
-    else totalOwedByMe += rem;
+    const rem = Math.max(0, rBase(Number(d.totalAmount || 0) - Number(d.paidAmount || 0)));
+    if (d.direction === "owed_to_me") totalOwedToMe = rBase(totalOwedToMe + rem);
+    else totalOwedByMe = rBase(totalOwedByMe + rem);
   });
 
-  const totalNetWorth = liquidCash + totalAssetsValue - totalOwedByMe;
+  const totalNetWorth = rBase(liquidCash + totalAssetsValue + totalOwedToMe - totalOwedByMe);
 
   // Month-over-Month (MoM) Insights Calculation
   const nowDate = new Date();
@@ -504,6 +564,9 @@ function calculateFinancials() {
     totalAssetsValue,
     totalAssetsCost,
     assetValues,
+    certsPrincipalTotal,
+    certMonthlyYieldTotal,
+    certAnnualYieldTotal,
     totalNetWorth,
     savingsRate,
     runwayMonths,
@@ -658,6 +721,11 @@ function updateLanguageUI() {
   if (baseOpt2) baseOpt2.textContent = `${appState.settings.currency} (${tr('الأساسية', 'Base', 'Base')})`;
   const baseOpt3 = document.getElementById("creatorCurrencyBaseOpt");
   if (baseOpt3) baseOpt3.textContent = `${appState.settings.currency} (${tr('الأساسية', 'Base', 'Base')})`;
+  const baseOptCert = document.getElementById("certCurrencyBaseOpt");
+  if (baseOptCert) baseOptCert.textContent = `${appState.settings.currency} (${tr('الأساسية', 'Base', 'Base')})`;
+
+  const paydayInput = document.getElementById("paydayDayInput");
+  if (paydayInput) paydayInput.value = String(appState?.settings?.paydayDay || 27);
 
   const pinInp = document.getElementById("inputSettingsPin");
   if (pinInp) {
@@ -820,8 +888,7 @@ function renderAll() {
 
   const savingsRateEl = document.getElementById("eqSavingsRate");
   if (savingsRateEl) {
-    const rate = data.personalIncome > 0 ? Math.max(0, Math.round((data.personalNet / data.personalIncome) * 100)) : 0;
-    savingsRateEl.textContent = `${rate}%`;
+    savingsRateEl.textContent = `${data.savingsRate.toFixed(1)}%`;
   }
 
   // Monthly Spending Budget Cap & Progress Bar (Evaluated strictly against targetBudgetMonth)
@@ -912,7 +979,7 @@ function renderAll() {
           <div class="flex items-center gap-1.5 shrink-0">
             <div class="text-end">
               <span class="text-xs font-mono font-bold text-positive blur-sensitive num-tabular">+${formatMoney(inc.amount)}</span>
-              ${(inc.currency && inc.currency !== appState.settings.currency && inc.foreignAmount) ? `<span class="text-[10px] font-mono text-subink block font-normal">(${inc.foreignAmount.toLocaleString('en-US')} ${inc.currency})</span>` : ''}
+              ${(inc.currency && inc.currency !== appState.settings.currency && inc.foreignAmount) ? `<span class="text-[10px] font-mono text-subink block font-normal blur-sensitive">(${formatForeignMoney(inc.foreignAmount, inc.currency)})</span>` : ''}
             </div>
             <button type="button" data-action="edit-personal" data-tx-type="income" data-id="${escapeHtml(inc.id)}" aria-label="${tr('تعديل الدخل', 'Edit income', 'Editar ingreso')}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-brand-400 hover:bg-surface transition-colors" title="${tr('تعديل الدخل', 'Edit income', 'Editar ingreso')}">
               <i class="fa-solid fa-pen-to-square text-xs" aria-hidden="true"></i>
@@ -978,7 +1045,7 @@ function renderAll() {
           <div class="flex items-center gap-1.5 shrink-0">
             <div class="text-end">
               <span class="text-xs font-mono font-bold text-negative blur-sensitive num-tabular">-${formatMoney(exp.amount)}</span>
-              ${(exp.currency && exp.currency !== appState.settings.currency && exp.foreignAmount) ? `<span class="text-[10px] font-mono text-subink block font-normal">(${exp.foreignAmount.toLocaleString('en-US')} ${exp.currency})</span>` : ''}
+              ${(exp.currency && exp.currency !== appState.settings.currency && exp.foreignAmount) ? `<span class="text-[10px] font-mono text-subink block font-normal blur-sensitive">(${formatForeignMoney(exp.foreignAmount, exp.currency)})</span>` : ''}
             </div>
             <button type="button" data-action="edit-personal" data-tx-type="expense" data-id="${escapeHtml(exp.id)}" aria-label="${tr('تعديل الالتزام', 'Edit obligation', 'Editar obligación')}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-brand-400 hover:bg-surface transition-colors" title="${tr('تعديل الالتزام', 'Edit obligation', 'Editar obligación')}">
               <i class="fa-solid fa-pen-to-square text-xs" aria-hidden="true"></i>
@@ -1289,7 +1356,7 @@ function renderAll() {
               <span class="font-mono font-bold ${isRev ? 'text-positive' : 'text-negative'} blur-sensitive num-tabular">
                 ${isRev ? '+' : '-'}${formatMoney(tx.amount)}
               </span>
-              ${(tx.currency && tx.currency !== appState.settings.currency && tx.foreignAmount) ? `<span class="text-[10px] font-mono text-subink block font-normal">(${tx.foreignAmount.toLocaleString('en-US')} ${tx.currency})</span>` : ''}
+              ${(tx.currency && tx.currency !== appState.settings.currency && tx.foreignAmount) ? `<span class="text-[10px] font-mono text-subink block font-normal blur-sensitive">(${formatForeignMoney(tx.foreignAmount, tx.currency)})</span>` : ''}
             </div>
             ${isPending ? `
               <button type="button" data-action="mark-creator-paid" data-id="${escapeHtml(tx.id)}" class="px-2.5 py-1 rounded-lg bg-positive-soft hover:bg-[rgb(var(--rgb-positive)/0.22)] text-positive border text-[11px] font-bold transition-colors" title="${dict.btn_mark_paid}">
@@ -1381,7 +1448,7 @@ function renderAll() {
               <span class="font-mono font-bold ${isInc ? 'text-positive' : 'text-negative'} blur-sensitive num-tabular">
                 ${isInc ? '+' : '-'}${formatMoney(tx.amount)}
               </span>
-              ${(tx.currency && tx.currency !== appState.settings.currency && tx.foreignAmount) ? `<span class="text-[10px] font-mono text-subink block font-normal">(${tx.foreignAmount.toLocaleString('en-US')} ${tx.currency})</span>` : ''}
+              ${(tx.currency && tx.currency !== appState.settings.currency && tx.foreignAmount) ? `<span class="text-[10px] font-mono text-subink block font-normal blur-sensitive">(${formatForeignMoney(tx.foreignAmount, tx.currency)})</span>` : ''}
             </div>
             ${isPending ? `
               <button type="button" data-action="mark-fl-paid" data-id="${escapeHtml(tx.id)}" class="px-2.5 py-1 rounded-lg bg-positive-soft hover:bg-[rgb(var(--rgb-positive)/0.22)] text-positive border text-[11px] font-bold transition-colors" title="${dict.btn_mark_paid}">
@@ -1472,7 +1539,7 @@ function renderAll() {
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
                 <h5 class="text-xs font-bold text-ink truncate">${escapeHtml(g.title)}</h5>
-                ${g.targetDate ? `<span class="text-[11px] text-subink font-mono">${g.targetDate}</span>` : ''}
+                ${g.targetDate ? `<span class="text-[11px] text-subink font-mono">${escapeHtml(g.targetDate)}</span>` : ''}
               </div>
               <div class="flex items-center gap-1 shrink-0">
                 <button type="button" data-action="edit-goal" data-id="${escapeHtml(g.id)}" aria-label="${dict.aria_edit_item}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-brand-400 hover:bg-surface transition-colors"><i class="fa-solid fa-pen-to-square text-xs" aria-hidden="true"></i></button>
@@ -1546,7 +1613,7 @@ function renderAll() {
             </div>
             <div class="flex items-center gap-2 font-mono shrink-0">
               <span class="text-positive font-bold blur-sensitive num-tabular">+${formatMoney(pmt.amount)}</span>
-              ${(pmt.currency && pmt.currency !== appState.settings.currency && pmt.foreignAmount) ? `<span class="text-[10px] text-subink">(${pmt.foreignAmount} ${pmt.currency})</span>` : ''}
+              ${(pmt.currency && pmt.currency !== appState.settings.currency && pmt.foreignAmount) ? `<span class="text-[10px] text-subink blur-sensitive">(${formatForeignMoney(pmt.foreignAmount, pmt.currency)})</span>` : ''}
               <button type="button" data-action="delete-project-pmt" data-id="${escapeHtml(prj.id)}" data-pmt-id="${escapeHtml(pmt.id)}" aria-label="${dict.aria_delete_item}" class="text-subink hover:text-negative p-1"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
             </div>
           </div>
@@ -1570,9 +1637,9 @@ function renderAll() {
               </div>
             </div>
             <div class="grid grid-cols-3 gap-2 text-center bg-surface p-2.5 rounded-xl border border-hairline text-xs font-mono">
-              <div><span class="text-subink font-sans block text-[11px]">${tr('المتفق عليه', 'Agreed', 'Acordado')}</span><strong class="text-ink num-tabular blur-sensitive">${Number(prj.agreedAmount).toLocaleString("en-US")} ${pCurr}</strong></div>
-              <div><span class="text-subink font-sans block text-[11px]">${tr('المحصّل', 'Collected', 'Cobrado')}</span><strong class="text-positive num-tabular blur-sensitive">${collectedAgreed.toLocaleString("en-US", {maximumFractionDigits: 2})} ${pCurr}</strong><span class="block text-[10px] text-subink">${formatMoney(collectedBase)}</span></div>
-              <div><span class="text-subink font-sans block text-[11px]">${tr('المتبقي', 'Remaining', 'Restante')}</span><strong class="${isCompleted ? 'text-positive' : 'text-copper'} num-tabular blur-sensitive">${remainingAgreed.toLocaleString("en-US", {maximumFractionDigits: 2})} ${pCurr}</strong><span class="block text-[10px] text-subink">≈ ${formatMoney(remainingBase)}</span></div>
+              <div><span class="text-subink font-sans block text-[11px]">${tr('المتفق عليه', 'Agreed', 'Acordado')}</span><strong class="text-ink num-tabular blur-sensitive">${formatForeignMoney(prj.agreedAmount, pCurr)}</strong></div>
+              <div><span class="text-subink font-sans block text-[11px]">${tr('المحصّل', 'Collected', 'Cobrado')}</span><strong class="text-positive num-tabular blur-sensitive">${formatForeignMoney(collectedAgreed, pCurr)}</strong><span class="block text-[10px] text-subink">${formatMoney(collectedBase)}</span></div>
+              <div><span class="text-subink font-sans block text-[11px]">${tr('المتبقي', 'Remaining', 'Restante')}</span><strong class="${isCompleted ? 'text-positive' : 'text-copper'} num-tabular blur-sensitive">${formatForeignMoney(remainingAgreed, pCurr)}</strong><span class="block text-[10px] text-subink">≈ ${formatMoney(remainingBase)}</span></div>
             </div>
             <div class="w-full bg-surface h-2 rounded-full overflow-hidden border border-hairline">
               <div class="h-full ${isCompleted ? 'bg-[var(--color-positive)]' : 'bg-brand-500'} rounded-full" style="width:${pct}%"></div>
@@ -1585,7 +1652,362 @@ function renderAll() {
     renderPagination("projectsPagination", "projects", paginationState.projectsPage, prjTotal, prjPageSize);
   }
 
+  renderCertificatesSection(data);
   renderCharts(data);
+  renderSmartAlertsAndPayday(data);
+}
+
+// ==========================================================================
+// Bank & Investment Certificates Renderer + Smart Alerts + Calendar (.ics)
+// ==========================================================================
+function renderCertificatesSection(data) {
+  const baseCurr = appState?.settings?.currency || "EGP";
+  const totEl = document.getElementById("certsTotalPrincipal");
+  const monEl = document.getElementById("certsEstMonthlyYield");
+  const annEl = document.getElementById("certsEstAnnualYield");
+  if (totEl) totEl.textContent = formatMoney(data?.certsPrincipalTotal || 0);
+  if (monEl) monEl.textContent = formatMoney(data?.certMonthlyYieldTotal || 0);
+  if (annEl) annEl.textContent = formatMoney(data?.certAnnualYieldTotal || 0);
+
+  const grid = document.getElementById("certificatesGrid");
+  if (!grid) return;
+  const certs = appState.certificates || [];
+  if (certs.length === 0) {
+    grid.innerHTML = `<div class="col-span-full p-6 text-center text-xs text-subink">${tr(
+      'لا توجد شهادات بنكية أو استثمارية مسجلة حالياً',
+      'No bank or investment certificates registered yet',
+      'No hay certificados bancarios registrados aún'
+    )}</div>`;
+    return;
+  }
+
+  const todayStr = getLocalTodayStr();
+  const dict = i18n[appState.settings.lang || "ar"] || i18n.en;
+  const freqLabels = {
+    monthly: dict.opt_payout_monthly || "Monthly",
+    quarterly: dict.opt_payout_quarterly || "Quarterly",
+    annual: dict.opt_payout_annual || "Annual",
+    maturity: dict.opt_payout_maturity || "At Maturity"
+  };
+
+  grid.innerHTML = certs.map((c) => {
+    const m = typeof getCertificateMetrics === "function" ? getCertificateMetrics(c, todayStr) : null;
+    if (!m) return "";
+    const cCurr = c.currency || baseCurr;
+    let badgeClass = "bg-well text-brand-400 border-hairline";
+    let badgeText = dict.cert_badge_active || "Active";
+    if (m.computedStatus === "redeemed") {
+      badgeClass = "bg-well text-subink border-hairline";
+      badgeText = dict.cert_badge_redeemed || "Redeemed";
+    } else if (m.computedStatus === "matured") {
+      badgeClass = "bg-positive-soft text-positive border";
+      badgeText = dict.cert_badge_matured || "Matured";
+    } else if (m.computedStatus === "maturing_soon") {
+      badgeClass = "bg-warning-soft text-warning border";
+      badgeText = `${dict.cert_badge_soon || "Maturing Soon"} (${m.daysUntilMaturity}d)`;
+    }
+
+    const ratesHtml = m.rateType === "tiered"
+      ? m.yearlyRates.map((r, idx) => {
+          const isCur = idx + 1 === m.currentYearNumber && m.computedStatus !== "redeemed";
+          return `<span class="px-2 py-0.5 rounded-lg text-[11px] font-mono border ${isCur ? 'bg-brand-600 text-white border-brand-600 font-bold' : 'bg-surface text-subink border-hairline'}">${escapeHtml(dict.cert_year_label || 'Year')} ${idx + 1}: ${r}%</span>`;
+        }).join(" ")
+      : `<span class="px-2.5 py-0.5 rounded-lg text-[11px] font-mono font-bold bg-surface text-brand-400 border border-hairline">${escapeHtml(dict.opt_rate_fixed ? `${m.fixedRate}%` : `${m.fixedRate}%`)}</span>`;
+
+    return `
+      <div class="atlas-well p-4 space-y-3 border ${m.computedStatus === 'maturing_soon' ? 'border-[rgb(var(--rgb-warning)/0.55)]' : 'border-hairline'}">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <span class="text-[11px] px-2.5 py-0.5 rounded-full font-bold border ${badgeClass}">${escapeHtml(badgeText)}</span>
+            <h5 class="text-sm font-bold text-ink mt-2 truncate">${escapeHtml(c.bankName)}</h5>
+            ${c.name ? `<p class="text-[11px] text-subink truncate">${escapeHtml(c.name)}</p>` : ''}
+          </div>
+          <div class="flex items-center gap-1 shrink-0 no-print">
+            ${c.status !== "redeemed" ? `<button type="button" data-action="redeem-cert" data-id="${escapeHtml(c.id)}" class="px-2.5 py-1 rounded-lg bg-well hover:border-[var(--color-border-strong)] border border-hairline text-[11px] font-bold text-ink transition-colors" title="${escapeHtml(dict.btn_redeem_cert || 'Redeem')}">${escapeHtml(dict.btn_redeem_cert || 'Redeem')}</button>` : ''}
+            <button type="button" data-action="ics-cert" data-id="${escapeHtml(c.id)}" aria-label="${escapeHtml(dict.btn_add_calendar_ics || 'Add to calendar')}" title="${escapeHtml(dict.btn_add_calendar_ics || 'Add to calendar')}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-copper hover:bg-surface transition-colors"><i class="fa-regular fa-calendar-plus text-xs" aria-hidden="true"></i></button>
+            <button type="button" data-action="edit-cert" data-id="${escapeHtml(c.id)}" aria-label="${escapeHtml(dict.aria_edit_item || 'Edit')}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-brand-400 hover:bg-surface transition-colors"><i class="fa-solid fa-pen-to-square text-xs" aria-hidden="true"></i></button>
+            <button type="button" data-action="delete-cert" data-id="${escapeHtml(c.id)}" aria-label="${escapeHtml(dict.aria_delete_item || 'Delete')}" class="w-8 h-8 flex items-center justify-center rounded-lg text-subink hover:text-negative hover:bg-surface transition-colors"><i class="fa-solid fa-trash-can text-xs" aria-hidden="true"></i></button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 text-center bg-surface p-2.5 rounded-xl border border-hairline text-xs font-mono">
+          <div><span class="text-subink font-sans block text-[11px]">${tr('المودع', 'Principal', 'Capital')}</span><strong class="text-ink num-tabular blur-sensitive">${formatForeignMoney(m.principal, cCurr)}</strong></div>
+          <div><span class="text-subink font-sans block text-[11px]">${tr('العائد الشهري', 'Monthly', 'Mensual')}</span><strong class="text-positive num-tabular blur-sensitive">+${formatForeignMoney(m.monthlyYield, cCurr)}</strong></div>
+          <div><span class="text-subink font-sans block text-[11px]">${tr('نسبة السنة', 'Rate Now', 'Tasa')}</span><strong class="text-brand-400 num-tabular">${m.currentAnnualRate}%</strong></div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+          ${ratesHtml}
+          <span class="text-[11px] text-subink ms-auto">${escapeHtml(freqLabels[c.payoutFreq] || '')}</span>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="flex justify-between text-[11px] text-subink font-mono">
+            <span>${escapeHtml(c.startDate)} → ${escapeHtml(c.maturityDate)}</span>
+            <span>${m.progressPct}%</span>
+          </div>
+          <div class="w-full bg-surface h-2 rounded-full overflow-hidden border border-hairline">
+            <div class="h-full ${m.computedStatus === 'maturing_soon' ? 'bg-[var(--color-warning)]' : 'bg-[var(--color-primary-solid)]'} rounded-full" style="width:${m.progressPct}%"></div>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+function evaluateWalletAlerts(data) {
+  const dict = i18n[appState?.settings?.lang || "ar"] || i18n.en;
+  const now = new Date();
+  const todayStr = typeof getLocalTodayStr === "function" ? getLocalTodayStr(now) : now.toISOString().slice(0, 10);
+  const curYM = todayStr.slice(0, 7);
+  const curDay = now.getDate();
+  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const paydayDay = Math.min(daysInMonth, Math.max(1, Number(appState?.settings?.paydayDay || 27)));
+  const alreadyHasSalaryTx = (appState.personalIncomes || []).some(
+    i => (i.date || "").startsWith(curYM) && i.category === "salary"
+  );
+  const isPaydayWindow = curDay >= paydayDay && appState?.settings?.lastSalaryAckMonth !== curYM && !alreadyHasSalaryTx;
+  const showPaydayBanner = isPaydayWindow && appState?.settings?.lastSalarySnoozeDate !== todayStr;
+
+  const alerts = [];
+
+  if (isPaydayWindow) {
+    alerts.push({
+      id: `payday-${curYM}`,
+      type: "payday",
+      severity: "info",
+      title: dict.payday_banner_title || "Monthly Salary Check-In",
+      desc: dict.payday_banner_desc || "Have you received this month's salary yet?"
+    });
+  }
+
+  // Monthly Budget 80% / 100%+ Alert
+  const budgetCfg = appState.monthlyBudget || { enabled: false, amount: 0 };
+  if (budgetCfg.enabled && budgetCfg.amount > 0 && data) {
+    const pct = Math.round((data.budgetPeriodObligations / budgetCfg.amount) * 100);
+    if (pct >= 100) {
+      alerts.push({
+        id: `budget-100-${data.targetBudgetMonth}`,
+        type: "budget",
+        severity: "high",
+        title: (dict.alert_type_budget_100 || "Budget exceeded ({pct}%)").replace("{pct}", String(pct)),
+        desc: `${formatMoney(data.budgetPeriodObligations)} / ${formatMoney(budgetCfg.amount)}`
+      });
+    } else if (pct >= 80) {
+      alerts.push({
+        id: `budget-80-${data.targetBudgetMonth}`,
+        type: "budget",
+        severity: "medium",
+        title: (dict.alert_type_budget_80 || "Budget reached {pct}%").replace("{pct}", String(pct)),
+        desc: `${formatMoney(data.budgetPeriodObligations)} / ${formatMoney(budgetCfg.amount)}`
+      });
+    }
+  }
+
+  const parseUtc = (ymd) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(ymd || ""))) return null;
+    const [y, m, d] = ymd.split("-").map(Number);
+    return Date.UTC(y, m - 1, d);
+  };
+  const todayUtc = parseUtc(todayStr);
+
+  // Debts & Installments due within 7 days or overdue
+  (appState.debts || []).forEach((d) => {
+    const rem = Math.max(0, Number(d.totalAmount || 0) - Number(d.paidAmount || 0));
+    if (rem <= 0 || !d.dueDate) return;
+    const dueUtc = parseUtc(d.dueDate);
+    if (dueUtc === null || todayUtc === null) return;
+    const diffDays = Math.round((dueUtc - todayUtc) / 86400000);
+    if (diffDays <= 7) {
+      alerts.push({
+        id: `debt-${d.id}-${d.dueDate}`,
+        type: "debt",
+        recordId: d.id,
+        severity: diffDays <= 0 ? "high" : "medium",
+        title: (dict.alert_type_debt_due || "Debt Due: {title}").replace("{title}", d.title || ""),
+        desc: `${formatMoney(rem)} · ${d.dueDate} (${diffDays < 0 ? tr('متأخر', 'Overdue', 'Vencido') : diffDays === 0 ? tr('اليوم', 'Today', 'Hoy') : tr(`بعد ${diffDays} يوم`, `In ${diffDays}d`, `En ${diffDays}d`)})`
+      });
+    }
+  });
+
+  // Bank & Investment Certificates maturing within 14 days or matured
+  (appState.certificates || []).forEach((c) => {
+    if (c.status === "redeemed") return;
+    const m = typeof getCertificateMetrics === "function" ? getCertificateMetrics(c, todayStr) : null;
+    if (!m) return;
+    if (m.daysUntilMaturity <= 14) {
+      const label = c.name ? `${c.bankName} — ${c.name}` : c.bankName;
+      alerts.push({
+        id: `cert-${c.id}-${c.maturityDate}`,
+        type: "certificate",
+        recordId: c.id,
+        severity: m.daysUntilMaturity <= 0 ? "high" : "medium",
+        title: (dict.alert_type_cert_maturity || "Certificate Maturing: {title}").replace("{title}", label),
+        desc: `${formatForeignMoney(m.principal, c.currency || appState.settings.currency)} · ${c.maturityDate} (${m.daysUntilMaturity <= 0 ? tr('حلّ موعد الفك', 'Matured today', 'Vence hoy') : tr(`متبقي ${m.daysUntilMaturity} يوم`, `${m.daysUntilMaturity}d left`, `${m.daysUntilMaturity} días`)})`
+      });
+    }
+  });
+
+  return { alerts, showPaydayBanner, curYM, todayStr };
+}
+
+function downloadCalendarEvent({ title, description, dateStr, uid }) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || ""))) return;
+  const ymdCompact = dateStr.replace(/-/g, "");
+  const cleanText = (s) => String(s || "").replace(/[\r\n,;]/g, " ").trim();
+  const ics = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//PureTech Wallet//Atlas Oasis//EN",
+    "BEGIN:VEVENT",
+    `UID:${cleanText(uid || generateUniqueId("cal"))}@puretech.local`,
+    `DTSTAMP:${ymdCompact}T080000Z`,
+    `DTSTART;VALUE=DATE:${ymdCompact}`,
+    `SUMMARY:${cleanText(title)}`,
+    `DESCRIPTION:${cleanText(description)}`,
+    "BEGIN:VALARM",
+    "TRIGGER:-PT0M",
+    "ACTION:DISPLAY",
+    `DESCRIPTION:${cleanText(title)}`,
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR"
+  ].join("\r\n");
+
+  const blob = new Blob([ics], { type: "text/calendar;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `PureTech_Reminder_${ymdCompact}.ics`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast(tr('تم تحميل تذكير التقويم (.ics)', 'Calendar reminder downloaded (.ics)', 'Recordatorio descargado (.ics)'));
+}
+
+function notifyViaPWAIfEnabled(alerts, todayStr) {
+  if (typeof navigator !== "undefined") {
+    try {
+      if (alerts.length > 0 && typeof navigator.setAppBadge === "function") {
+        navigator.setAppBadge(alerts.length).catch?.(() => {});
+      } else if (alerts.length === 0 && typeof navigator.clearAppBadge === "function") {
+        navigator.clearAppBadge().catch?.(() => {});
+      }
+    } catch (_) {}
+  }
+
+  if (!appState?.settings?.pwaAlertsEnabled || alerts.length === 0) return;
+  if (typeof window.Notification !== "function" || window.Notification.permission !== "granted") return;
+
+  let notifiedMap = {};
+  try {
+    notifiedMap = JSON.parse(localStorage.getItem("puretech_wallet_notified_v1") || "{}") || {};
+  } catch (_) {}
+
+  const freshAlerts = alerts.filter(a => notifiedMap[a.id] !== todayStr);
+  if (freshAlerts.length === 0) return;
+
+  freshAlerts.forEach(a => { notifiedMap[a.id] = todayStr; });
+  try {
+    localStorage.setItem("puretech_wallet_notified_v1", JSON.stringify(notifiedMap));
+  } catch (_) {}
+
+  const top = freshAlerts[0];
+  const body = freshAlerts.length > 1 ? `${top.desc} (+${freshAlerts.length - 1})` : top.desc;
+  const opts = { body, icon: "./icons/icon-192.png", badge: "./icons/icon-192.png", tag: top.id };
+
+  if (navigator.serviceWorker?.ready) {
+    navigator.serviceWorker.ready.then(reg => {
+      if (reg?.showNotification) reg.showNotification(top.title, opts);
+      else new window.Notification(top.title, opts);
+    }).catch(() => {});
+  } else {
+    try { new window.Notification(top.title, opts); } catch (_) {}
+  }
+}
+
+function renderSmartAlertsAndPayday(data) {
+  const { alerts, showPaydayBanner, todayStr } = evaluateWalletAlerts(data);
+  const dict = i18n[appState?.settings?.lang || "ar"] || i18n.en;
+
+  const banner = document.getElementById("paydayCheckinBanner");
+  if (banner) {
+    banner.classList.toggle("hidden", !showPaydayBanner);
+  }
+
+  const badgeDot = document.getElementById("alertsBadgeDot");
+  if (badgeDot) {
+    badgeDot.textContent = String(alerts.length);
+    badgeDot.classList.toggle("hidden", alerts.length === 0);
+  }
+
+  const permEl = document.getElementById("pwaAlertPermStatus");
+  const enableBtn = document.getElementById("btnEnablePwaAlerts");
+  if (permEl) {
+    const perm = (typeof window.Notification === "function" && window.Notification.permission) || "default";
+    permEl.textContent = perm === "granted" && appState?.settings?.pwaAlertsEnabled
+      ? tr('إشعارات الجهاز: مفعّلة', 'Device Alerts: Enabled', 'Alertas del Dispositivo: Activas')
+      : (perm === "denied"
+          ? (dict.pwa_alerts_denied || 'Blocked in browser')
+          : tr('إشعارات الجهاز: متوقفة', 'Device Alerts: Off', 'Alertas del Dispositivo: Inactivas'));
+  }
+  if (enableBtn) {
+    const isActive = typeof window.Notification === "function" && window.Notification.permission === "granted" && appState?.settings?.pwaAlertsEnabled;
+    enableBtn.classList.toggle("hidden", Boolean(isActive));
+  }
+
+  const modalList = document.getElementById("alertsModalList");
+  if (modalList) {
+    if (alerts.length === 0) {
+      modalList.innerHTML = `<div class="p-6 text-center text-xs text-subink atlas-well">${escapeHtml(dict.alerts_empty || 'No alerts today.')}</div>`;
+    } else {
+      modalList.innerHTML = alerts.map(a => {
+        const icon = a.type === "payday"
+          ? "fa-sack-dollar text-copper"
+          : a.type === "budget"
+            ? "fa-gauge-high text-warning"
+            : a.type === "debt"
+              ? "fa-hand-holding-dollar text-negative"
+              : "fa-building-columns text-brand-400";
+        let actionsHtml = "";
+        if (a.type === "payday") {
+          actionsHtml = `
+            <div class="flex flex-wrap gap-1.5 pt-1">
+              <button type="button" data-action="alert-log-salary" class="px-3 py-1.5 rounded-lg atlas-btn-accent text-[11px] font-bold">${escapeHtml(dict.btn_salary_received || 'Log Salary')}</button>
+              <button type="button" data-action="alert-ack-salary" class="px-3 py-1.5 rounded-lg bg-surface border border-hairline text-[11px] font-bold text-positive">${escapeHtml(dict.btn_salary_already_logged || 'Already Logged')}</button>
+            </div>
+          `;
+        } else if (a.type === "debt" && a.recordId) {
+          actionsHtml = `
+            <div class="flex flex-wrap gap-1.5 pt-1">
+              <button type="button" data-action="pay-debt" data-id="${escapeHtml(a.recordId)}" class="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-[11px] font-bold">${escapeHtml(dict.btn_pay_installment || 'Pay Installment')}</button>
+              <button type="button" data-action="ics-debt" data-id="${escapeHtml(a.recordId)}" class="px-3 py-1.5 rounded-lg bg-surface border border-hairline text-[11px] font-bold text-ink">${escapeHtml(dict.btn_add_calendar_ics || 'Calendar (.ics)')}</button>
+            </div>
+          `;
+        } else if (a.type === "certificate" && a.recordId) {
+          actionsHtml = `
+            <div class="flex flex-wrap gap-1.5 pt-1">
+              <button type="button" data-action="redeem-cert" data-id="${escapeHtml(a.recordId)}" class="px-3 py-1.5 rounded-lg atlas-btn-primary text-[11px] font-bold">${escapeHtml(dict.btn_redeem_cert || 'Mark Redeemed')}</button>
+              <button type="button" data-action="ics-cert" data-id="${escapeHtml(a.recordId)}" class="px-3 py-1.5 rounded-lg bg-surface border border-hairline text-[11px] font-bold text-ink">${escapeHtml(dict.btn_add_calendar_ics || 'Calendar (.ics)')}</button>
+            </div>
+          `;
+        }
+        return `
+          <div class="atlas-well p-3.5 space-y-2 border ${a.severity === 'high' ? 'border-[rgb(var(--rgb-negative)/0.5)]' : 'border-hairline'}">
+            <div class="flex items-start gap-2.5">
+              <i class="fa-solid ${icon} mt-0.5 shrink-0" aria-hidden="true"></i>
+              <div class="min-w-0">
+                <h4 class="text-xs font-bold text-ink">${escapeHtml(a.title)}</h4>
+                <p class="text-[11px] text-subink mt-0.5 font-mono blur-sensitive">${escapeHtml(a.desc)}</p>
+              </div>
+            </div>
+            ${actionsHtml}
+          </div>
+        `;
+      }).join("");
+    }
+  }
+
+  notifyViaPWAIfEnabled(alerts, todayStr);
 }
 
 // Chart.js Visualization Controllers
@@ -1611,6 +2033,7 @@ function renderCharts(data) {
       tr('الذهب والسبائك', 'Gold (24k)', 'Oro y Lingotes'),
       tr('الأسهم والاستثمار', 'Stocks & ETFs', 'Acciones y Fondos'),
       tr('العقارات', 'Real Estate', 'Bienes Raíces'),
+      tr('الشهادات البنكية', 'Bank Certificates', 'Certificados'),
       tr('أصول أخرى', 'Other Assets', 'Otros Activos')
     ];
     const values = [
@@ -1620,12 +2043,13 @@ function renderCharts(data) {
       data.assetValues.gold,
       data.assetValues.stocks,
       data.assetValues.realestate,
+      data.assetValues.certificates || 0,
       data.assetValues.other
     ];
     // Atlas Oasis Semantic Palette (Zero Indigo/Purple)
     const colors = isLight
-      ? ['#0F766E', '#0369A1', '#047857', '#B45309', '#9A3412', '#BE123C', '#475569']
-      : ['#14B8A6', '#38BDF8', '#0F766E', '#FBBF24', '#FB923C', '#F87171', '#64748B'];
+      ? ['#0F766E', '#0369A1', '#047857', '#B45309', '#9A3412', '#BE123C', '#0D9488', '#475569']
+      : ['#14B8A6', '#38BDF8', '#0F766E', '#FBBF24', '#FB923C', '#F87171', '#2DD4BF', '#64748B'];
 
     if (wealthChart) {
       wealthChart.data.labels = labels;
@@ -1772,12 +2196,18 @@ function renderCharts(data) {
     }
   }
 
-  // 3. Historical Monthly Trends Chart
+  // 3. Historical Monthly Trends Chart (Includes Online Earnings when includeOnline is enabled)
   const trendsCtx = document.getElementById("historicalTrendsChart")?.getContext("2d");
   if (trendsCtx) {
+    const includeOnline = appState?.settings?.includeOnline !== false;
     const allMonthsSet = new Set();
     appState.personalIncomes.forEach(i => { if (i.date) allMonthsSet.add(i.date.substring(0, 7)); });
     appState.personalObligations.forEach(o => { if (o.date) allMonthsSet.add(o.date.substring(0, 7)); });
+    if (includeOnline) {
+      appState.creatorTransactions.forEach(t => { if (t.status !== "pending" && t.date) allMonthsSet.add(t.date.substring(0, 7)); });
+      appState.freelanceTransactions.forEach(t => { if (t.status !== "pending" && t.date) allMonthsSet.add(t.date.substring(0, 7)); });
+      (appState.freelanceProjects || []).forEach(p => (p.payments || []).forEach(pmt => { if (pmt.date) allMonthsSet.add(pmt.date.substring(0, 7)); }));
+    }
     const currentYM = getLocalTodayStr().substring(0, 7);
     allMonthsSet.add(currentYM);
 
@@ -1790,12 +2220,30 @@ function renderCharts(data) {
     const trendNet = [];
 
     recentMonths.forEach(m => {
-      const incSum = appState.personalIncomes
+      let incSum = appState.personalIncomes
         .filter(i => (i.date || "").startsWith(m))
         .reduce((s, i) => s + Number(i.amount || 0), 0);
-      const expSum = appState.personalObligations
+      let expSum = appState.personalObligations
         .filter(e => (e.date || "").startsWith(m))
         .reduce((s, e) => s + Number(e.amount || 0), 0);
+
+      if (includeOnline) {
+        appState.creatorTransactions.forEach(t => {
+          if (t.status === "pending" || !(t.date || "").startsWith(m)) return;
+          if (t.flow === "revenue") incSum += Number(t.amount || 0);
+          else expSum += Number(t.amount || 0);
+        });
+        appState.freelanceTransactions.forEach(t => {
+          if (t.status === "pending" || !(t.date || "").startsWith(m)) return;
+          if (t.flow === "income") incSum += Number(t.amount || 0);
+          else expSum += Number(t.amount || 0);
+        });
+        (appState.freelanceProjects || []).forEach(p => {
+          (p.payments || []).forEach(pmt => {
+            if ((pmt.date || "").startsWith(m)) incSum += Number(pmt.amount || 0);
+          });
+        });
+      }
 
       trendIncomes.push(incSum);
       trendObligations.push(expSum);
@@ -1898,21 +2346,23 @@ function renderCharts(data) {
 }
 
 // Action Handlers & Inline Mutations
-function updateAssetQtyInline(assetId, newQty) {
+async function updateAssetQtyInline(assetId, newQty) {
   const asset = appState.assets.find(a => a.id === assetId);
   if (asset) {
     asset.quantity = Math.max(0, parseFloat(newQty) || 0);
-    persistState();
+    await persistState();
     renderAll();
     showToast(tr('تم تحديث كمية الأصل وصافي الثروة', 'Asset quantity & Net Worth updated', 'Cantidad de activo y patrimonio neto actualizados'));
   }
 }
 
-function updateAssetPriceInline(assetId, newPrice) {
+async function updateAssetPriceInline(assetId, newPrice) {
   const asset = appState.assets.find(a => a.id === assetId);
   if (asset) {
-    asset.unitPrice = Math.max(0, parseFloat(newPrice) || 0);
-    persistState();
+    const baseCurr = appState?.settings?.currency || "EGP";
+    const parsed = Math.max(0, parseFloat(newPrice) || 0);
+    asset.unitPrice = typeof roundCurrency === "function" ? roundCurrency(parsed, baseCurr) : parsed;
+    await persistState();
     renderAll();
     showToast(tr('تم تحديث سعر الأصل وصافي الثروة', 'Asset price & Net Worth updated', 'Precio de activo y patrimonio neto actualizados'));
   }
@@ -2028,9 +2478,26 @@ function escapeHtml(str) {
 }
 
 
-// Live Daily Currency & Gold 24k Auto-Sync Engine (Multi-Source with Offline Fallback)
+// Live Daily Currency & Gold 24k Auto-Sync Engine (Multi-Source with Offline Fallback & Sanity Bounds)
 const TROY_OUNCE_GRAMS = 31.1034768;
 let isSyncingRates = false;
+
+function isSaneMarketRate(val) {
+  const num = Number(val);
+  return Number.isFinite(num) && num >= 0.0001 && num <= 10000000;
+}
+
+async function fetchJsonWithTimeout(url, timeoutMs = 8000) {
+  const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : 0;
+  try {
+    const res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+    if (!res || !res.ok) return null;
+    return await res.json();
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 async function fetchLiveMarketRates(isManual = false) {
   if (isSyncingRates) return;
@@ -2058,19 +2525,23 @@ async function fetchLiveMarketRates(isManual = false) {
     let eurInBase = null;
     let goldGramInBase = null;
 
-    // 1. Primary Exchange Rate Source: Fawazahmed0 Currency API via jsDelivr CDN (includes fiat + XAU spot)
+    // 1. Primary Exchange Rate Source: Fawazahmed0 Currency API via jsDelivr CDN
     try {
-      const res = await fetch(`https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/${baseLower}.json`);
-      if (res.ok) {
-        const json = await res.json();
-        const ratesObj = json[baseLower];
-        if (ratesObj) {
-          if (ratesObj.usd && ratesObj.usd > 0) usdInBase = 1 / ratesObj.usd;
-          if (ratesObj.eur && ratesObj.eur > 0) eurInBase = 1 / ratesObj.eur;
-          if (ratesObj.xau && ratesObj.xau > 0) {
-            const xauInBase = 1 / ratesObj.xau;
-            goldGramInBase = xauInBase / TROY_OUNCE_GRAMS;
-          }
+      const json = await fetchJsonWithTimeout(`https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/${baseLower}.json`);
+      const ratesObj = json && json[baseLower];
+      if (ratesObj) {
+        if (isSaneMarketRate(ratesObj.usd)) {
+          const calcUsd = 1 / Number(ratesObj.usd);
+          if (isSaneMarketRate(calcUsd)) usdInBase = calcUsd;
+        }
+        if (isSaneMarketRate(ratesObj.eur)) {
+          const calcEur = 1 / Number(ratesObj.eur);
+          if (isSaneMarketRate(calcEur)) eurInBase = calcEur;
+        }
+        if (isSaneMarketRate(ratesObj.xau)) {
+          const xauInBase = 1 / Number(ratesObj.xau);
+          const g = xauInBase / TROY_OUNCE_GRAMS;
+          if (isSaneMarketRate(g)) goldGramInBase = g;
         }
       }
     } catch (e) {
@@ -2080,48 +2551,43 @@ async function fetchLiveMarketRates(isManual = false) {
     // 2. Fallback Exchange Rate Source: Open ExchangeRate-API
     if (!usdInBase || !eurInBase) {
       try {
-        const res2 = await fetch(`https://open.er-api.com/v6/latest/USD`);
-        if (res2.ok) {
-          const data2 = await res2.json();
-          if (data2 && data2.rates && data2.rates[baseCurr]) {
-            const usdToBase = Number(data2.rates[baseCurr]);
-            const usdToEur = Number(data2.rates.EUR || 0.92);
-            usdInBase = usdToBase;
-            eurInBase = usdToBase / usdToEur;
-          }
+        const data2 = await fetchJsonWithTimeout(`https://open.er-api.com/v6/latest/USD`);
+        if (data2 && data2.rates && isSaneMarketRate(data2.rates[baseCurr])) {
+          const usdToBase = Number(data2.rates[baseCurr]);
+          const usdToEur = isSaneMarketRate(data2.rates.EUR) ? Number(data2.rates.EUR) : 0.92;
+          usdInBase = usdToBase;
+          eurInBase = usdToBase / usdToEur;
         }
       } catch (e) {
         console.warn("Secondary ExchangeRate-API fallback:", e);
       }
     }
 
-    // 3. Dedicated Spot Gold Price API (XAU/USD) for accurate live 24k Gold gram pricing
+    // 3. Dedicated Spot Gold Price API (XAU/USD) for live 24k Gold gram pricing
     try {
-      const goldRes = await fetch("https://api.gold-api.com/price/XAU");
-      if (goldRes.ok) {
-        const goldData = await goldRes.json();
-        if (goldData && goldData.price && usdInBase) {
-          const xauUsd = Number(goldData.price);
-          goldGramInBase = (xauUsd * usdInBase) / TROY_OUNCE_GRAMS;
-        }
+      const goldData = await fetchJsonWithTimeout("https://api.gold-api.com/price/XAU");
+      if (goldData && isSaneMarketRate(goldData.price) && isSaneMarketRate(usdInBase)) {
+        const xauUsd = Number(goldData.price);
+        const g = (xauUsd * usdInBase) / TROY_OUNCE_GRAMS;
+        if (isSaneMarketRate(g)) goldGramInBase = g;
       }
     } catch (e) {
       console.warn("Spot gold API fallback:", e);
     }
 
     const anyFetched = Boolean(
-      (usdInBase && usdInBase > 0) ||
-      (eurInBase && eurInBase > 0) ||
-      (goldGramInBase && goldGramInBase > 0)
+      isSaneMarketRate(usdInBase) ||
+      isSaneMarketRate(eurInBase) ||
+      isSaneMarketRate(goldGramInBase)
     );
 
     if (!anyFetched) {
       throw new Error("All live market rate providers failed to respond");
     }
 
-    if (usdInBase && usdInBase > 0) appState.rates.usd = usdInBase < 1 ? Number(usdInBase.toFixed(3)) : Number(usdInBase.toFixed(2));
-    if (eurInBase && eurInBase > 0) appState.rates.eur = eurInBase < 1 ? Number(eurInBase.toFixed(3)) : Number(eurInBase.toFixed(2));
-    if (goldGramInBase && goldGramInBase > 0) {
+    if (isSaneMarketRate(usdInBase)) appState.rates.usd = usdInBase < 1 ? Number(usdInBase.toFixed(3)) : Number(usdInBase.toFixed(2));
+    if (isSaneMarketRate(eurInBase)) appState.rates.eur = eurInBase < 1 ? Number(eurInBase.toFixed(3)) : Number(eurInBase.toFixed(2));
+    if (isSaneMarketRate(goldGramInBase)) {
       appState.rates.gold = (baseCurr === "USD" || baseCurr === "EUR" || goldGramInBase < 1000) ? Number(goldGramInBase.toFixed(2)) : Math.round(goldGramInBase);
     }
 
@@ -2163,7 +2629,24 @@ document.addEventListener("DOMContentLoaded", async () => {
     appState.settings.autoSyncRates = true;
   }
   updateLanguageUI();
-  renderAll();
+
+  function scrubLockedDomMetrics() {
+    ["kpiNetWorth", "kpiLiquidity", "kpiAssetsValue", "kpiOnlineEarnings", "certsTotalPrincipal", "certsEstMonthlyYield", "certsEstAnnualYield"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = "••••••";
+    });
+    ["incomesList", "obligationsList", "assetsTableBody", "certificatesGrid", "debtsList", "savingsGoalsGrid", "freelanceProjectsGrid"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = "";
+    });
+  }
+
+  const isBootPinLocked = Boolean(appState?.settings?.pinEnabled && appState?.settings?.pinCode) && sessionStorage.getItem("puretech_unlocked") !== "true";
+  if (!isBootPinLocked) {
+    renderAll();
+  } else {
+    scrubLockedDomMetrics();
+  }
 
   // Privacy Mode Toggle Listener
   document.getElementById("btnTogglePrivacy")?.addEventListener("click", async () => {
@@ -2173,7 +2656,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     renderAll();
   });
 
-  // App PIN Lock & Security System
+  // App PIN Lock & Security System (With PBKDF2 Verification + Brute-Force Cooldown + Deferred Render)
+  let failedPinAttempts = 0;
+  let pinLockoutUntil = 0;
+
   function checkPinSecurityOnStartup() {
     const isPinActive = Boolean(appState?.settings?.pinEnabled && appState?.settings?.pinCode);
     const quickLockBtn = document.getElementById("btnQuickLock");
@@ -2203,6 +2689,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const isUnlocked = sessionStorage.getItem("puretech_unlocked") === "true";
     const lockScreen = document.getElementById("pinLockScreen");
     if (isPinActive && !isUnlocked) {
+      scrubLockedDomMetrics();
       if (lockScreen) {
         openAccessibleModal(lockScreen, document.getElementById("pinUnlockInput"));
       }
@@ -2219,19 +2706,52 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   document.getElementById("pinUnlockForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const entered = (document.getElementById("pinUnlockInput")?.value || "").trim();
     const errorMsg = document.getElementById("pinErrorMsg");
-    const enteredHash = typeof hashPinCode === "function" ? await hashPinCode(entered) : entered;
+    const now = Date.now();
+    if (pinLockoutUntil > now) {
+      const secs = Math.ceil((pinLockoutUntil - now) / 1000);
+      if (errorMsg) {
+        errorMsg.textContent = tr(`تم حظر المحاولات مؤقتاً — انتظر ${secs} ثانية`, `Too many attempts — wait ${secs}s`, `Demasiados intentos — espera ${secs}s`);
+        errorMsg.classList.remove("hidden");
+      }
+      return;
+    }
+
+    const entered = (document.getElementById("pinUnlockInput")?.value || "").trim();
     const storedPin = String(appState?.settings?.pinCode || "");
-    if (entered === storedPin || (enteredHash && enteredHash === storedPin)) {
+    const verified = typeof verifyPinCode === "function"
+      ? await verifyPinCode(entered, storedPin)
+      : (entered === storedPin);
+
+    if (verified) {
+      failedPinAttempts = 0;
+      pinLockoutUntil = 0;
+      // Seamless upgrade of legacy unsalted/static-salt SHA-256 PIN to PBKDF2 random-salt format
+      if (!storedPin.startsWith("pbkdf2_v2$") && typeof createSaltedPinHash === "function") {
+        appState.settings.pinCode = await createSaltedPinHash(entered);
+        await persistState();
+      }
       sessionStorage.setItem("puretech_unlocked", "true");
       closeAccessibleModal(document.getElementById("pinLockScreen"));
-      if (errorMsg) errorMsg.classList.add("hidden");
+      if (errorMsg) {
+        errorMsg.classList.add("hidden");
+        errorMsg.textContent = (i18n[appState?.settings?.lang || "ar"] || i18n.en).pin_incorrect || "Incorrect PIN";
+      }
       document.getElementById("pinUnlockInput").value = "";
+      renderAll();
       setTimeout(() => {
         if (typeof triggerOnboardingTour === "function") triggerOnboardingTour();
       }, 240);
     } else {
+      failedPinAttempts += 1;
+      if (failedPinAttempts >= 5) {
+        pinLockoutUntil = Date.now() + 30000;
+        if (errorMsg) {
+          errorMsg.textContent = tr('محاولات خاطئة متكررة — انتظر 30 ثانية', 'Too many failed attempts — wait 30s', 'Demasiados intentos — espera 30s');
+        }
+      } else if (errorMsg) {
+        errorMsg.textContent = (i18n[appState?.settings?.lang || "ar"] || i18n.en).pin_incorrect || "Incorrect PIN";
+      }
       if (errorMsg) errorMsg.classList.remove("hidden");
       const inp = document.getElementById("pinUnlockInput");
       if (inp) {
@@ -2271,6 +2791,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   function lockWalletNow() {
     sessionStorage.removeItem("puretech_unlocked");
+    scrubLockedDomMetrics();
     const lockScreen = document.getElementById("pinLockScreen");
     const errorMsg = document.getElementById("pinErrorMsg");
     const inp = document.getElementById("pinUnlockInput");
@@ -2324,7 +2845,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     appState.settings.pinEnabled = true;
-    appState.settings.pinCode = typeof hashPinCode === "function" ? await hashPinCode(pinVal) : pinVal;
+    appState.settings.pinCode = typeof createSaltedPinHash === "function"
+      ? await createSaltedPinHash(pinVal)
+      : (typeof hashPinCode === "function" ? await hashPinCode(pinVal) : pinVal);
     sessionStorage.setItem("puretech_unlocked", "true");
     const pinInp = document.getElementById("inputSettingsPin");
     const pinConfInp = document.getElementById("inputSettingsPinConfirm");
@@ -2445,6 +2968,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       } else if (action === "asset") {
         activateWorkspace("tab-assets");
         document.getElementById("btnOpenAddAsset")?.click();
+      } else if (action === "certificate") {
+        activateWorkspace("tab-assets");
+        document.getElementById("btnOpenAddCert")?.click();
       } else if (action === "creator") {
         activateWorkspace("tab-studio");
         activateStudioSubTab("creators");
@@ -2565,15 +3091,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!navigator.onLine || appState.settings.autoSyncRates === false) return resolved;
 
     try {
-      const res = await fetch(`https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/${baseLower}.json`);
-      if (res.ok) {
-        const json = await res.json();
-        const r = json[baseLower];
-        if (r) {
-          if (r.usd > 0) resolved.usd = 1 / r.usd;
-          if (r.eur > 0) resolved.eur = 1 / r.eur;
-          if (r.xau > 0) resolved.gold = (1 / r.xau) / TROY_OUNCE_GRAMS;
-        }
+      const json = await fetchJsonWithTimeout(`https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/${baseLower}.json`);
+      const r = json && json[baseLower];
+      if (r) {
+        if (isSaneMarketRate(r.usd) && isSaneMarketRate(1 / Number(r.usd))) resolved.usd = 1 / Number(r.usd);
+        if (isSaneMarketRate(r.eur) && isSaneMarketRate(1 / Number(r.eur))) resolved.eur = 1 / Number(r.eur);
+        if (isSaneMarketRate(r.xau) && isSaneMarketRate((1 / Number(r.xau)) / TROY_OUNCE_GRAMS)) resolved.gold = (1 / Number(r.xau)) / TROY_OUNCE_GRAMS;
       }
     } catch (_) {}
     return resolved;
@@ -2593,6 +3116,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       appState.personalIncomes.length > 0 ||
       appState.personalObligations.length > 0 ||
       appState.assets.length > 0 ||
+      (appState.certificates && appState.certificates.length > 0) ||
       appState.creatorTransactions.length > 0 ||
       appState.freelanceTransactions.length > 0 ||
       (appState.debts && appState.debts.length > 0) ||
@@ -2617,17 +3141,39 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     const exactNewUsdRate = Number(appState.rates.usd) || newUsdRate;
     const exactFactor = exactNewUsdRate / oldUsdRate;
+    const scaleVal = (v) => (typeof roundCurrency === "function"
+      ? roundCurrency(Number(v || 0) * exactFactor, newCurr)
+      : Number((Number(v || 0) * exactFactor).toFixed(2)));
+    const rNew = (v) => (typeof roundCurrency === "function" ? roundCurrency(v, newCurr) : Number(Number(v || 0).toFixed(2)));
 
-    if (shouldConvert && Math.abs(exactFactor - 1) > 0.0001) {
-      const scaleVal = (v) => Number((Number(v || 0) * exactFactor).toFixed(2));
+    if (!shouldConvert) {
+      // Label-only rename: explicitly update non-foreign base entries to newCurr so future conversions don't misread stale "USD"/"EUR" labels
+      const retagBaseOnly = (list) => {
+        (list || []).forEach(tx => {
+          if (!tx.foreignAmount || tx.currency === oldCurr) {
+            tx.currency = newCurr;
+            tx.foreignAmount = null;
+            tx.exchangeRate = 1;
+          }
+        });
+      };
+      retagBaseOnly(appState.personalIncomes);
+      retagBaseOnly(appState.personalObligations);
+      retagBaseOnly(appState.creatorTransactions);
+      retagBaseOnly(appState.freelanceTransactions);
+      (appState.certificates || []).forEach(c => {
+        if (!c.currency || c.currency === oldCurr) c.currency = newCurr;
+      });
+    } else if (Math.abs(exactFactor - 1) > 0.0001) {
       const scaleTxList = (list) => {
         list.forEach(tx => {
           const origCurr = tx.currency || oldCurr;
-          const origForeignAmt = tx.foreignAmount ? Number(tx.foreignAmount) : ((origCurr === "USD" || origCurr === "EUR") ? Number(tx.amount) : null);
+          const isExplicitForeign = Boolean(tx.foreignAmount && Number(tx.foreignAmount) > 0 && (origCurr === "USD" || origCurr === "EUR") && origCurr !== oldCurr);
 
-          if ((origCurr === "USD" || origCurr === "EUR") && origForeignAmt) {
+          if (isExplicitForeign) {
+            const origForeignAmt = Number(tx.foreignAmount);
             if (newCurr === origCurr) {
-              tx.amount = Number(origForeignAmt.toFixed(2));
+              tx.amount = rNew(origForeignAmt);
               tx.currency = newCurr;
               tx.foreignAmount = null;
               tx.exchangeRate = 1;
@@ -2636,7 +3182,7 @@ document.addEventListener("DOMContentLoaded", async () => {
               tx.currency = origCurr;
               tx.foreignAmount = origForeignAmt;
               tx.exchangeRate = targetRate;
-              tx.amount = Number((origForeignAmt * targetRate).toFixed(2));
+              tx.amount = rNew(origForeignAmt * targetRate);
             }
           } else {
             tx.amount = scaleVal(tx.amount);
@@ -2666,6 +3212,13 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
       });
 
+      (appState.certificates || []).forEach(c => {
+        if (!c.currency || c.currency === oldCurr) {
+          c.principal = scaleVal(c.principal);
+          c.currency = newCurr;
+        }
+      });
+
       if (appState.monthlyBudget && appState.monthlyBudget.amount > 0) {
         appState.monthlyBudget.amount = scaleVal(appState.monthlyBudget.amount);
       }
@@ -2685,12 +3238,12 @@ document.addEventListener("DOMContentLoaded", async () => {
         (prj.payments || []).forEach(pmt => {
           if ((pmt.currency === "USD" || pmt.currency === "EUR") && pmt.foreignAmount) {
             if (newCurr === pmt.currency) {
-              pmt.amount = Number(Number(pmt.foreignAmount).toFixed(2));
+              pmt.amount = rNew(Number(pmt.foreignAmount));
               pmt.exchangeRate = 1;
             } else {
               const r = pmt.currency === "USD" ? (Number(appState.rates.usd) || 1) : (Number(appState.rates.eur) || 1);
               pmt.exchangeRate = r;
-              pmt.amount = Number((Number(pmt.foreignAmount) * r).toFixed(2));
+              pmt.amount = rNew(Number(pmt.foreignAmount) * r);
             }
           } else {
             pmt.amount = scaleVal(pmt.amount);
@@ -2723,12 +3276,16 @@ document.addEventListener("DOMContentLoaded", async () => {
     );
   });
 
+  const persistRatesDebounced = debounce(async () => {
+    await persistState();
+  }, 220);
+
   const onRateChange = () => {
     appState.rates.usd = Math.max(0, parseFloat(document.getElementById("rateInputUsd").value) || 0);
     appState.rates.eur = Math.max(0, parseFloat(document.getElementById("rateInputEur").value) || 0);
     appState.rates.gold = Math.max(0, parseFloat(document.getElementById("rateInputGold").value) || 0);
-    persistState();
     renderAll();
+    persistRatesDebounced();
   };
   document.getElementById("rateInputUsd").addEventListener("input", onRateChange);
   document.getElementById("rateInputEur").addEventListener("input", onRateChange);
@@ -3004,6 +3561,50 @@ document.addEventListener("DOMContentLoaded", async () => {
       case "delete-project-pmt":
         deleteProjectPayment(id, btn.getAttribute("data-pmt-id"));
         break;
+      case "edit-cert":
+        window.openEditCertModal?.(id);
+        break;
+      case "redeem-cert":
+        window.redeemCertificate?.(id);
+        break;
+      case "delete-cert":
+        window.deleteCertificate?.(id);
+        break;
+      case "ics-cert": {
+        const crt = (appState.certificates || []).find(x => x.id === id);
+        if (crt) {
+          downloadCalendarEvent({
+            uid: `cert-${crt.id}`,
+            dateStr: crt.maturityDate,
+            title: `${tr('موعد فك شهادة بنكية:', 'Certificate Maturity:', 'Vencimiento Certificado:')} ${crt.bankName}`,
+            description: `${crt.name || crt.bankName} — ${crt.principal} ${crt.currency || appState.settings.currency}`
+          });
+        }
+        break;
+      }
+      case "ics-debt": {
+        const dbt = (appState.debts || []).find(x => x.id === id);
+        if (dbt && dbt.dueDate) {
+          const remAmt = Math.max(0, Number(dbt.totalAmount || 0) - Number(dbt.paidAmount || 0));
+          downloadCalendarEvent({
+            uid: `debt-${dbt.id}`,
+            dateStr: dbt.dueDate,
+            title: `${tr('استحقاق دين/قسط:', 'Debt / Installment Due:', 'Vencimiento Deuda:')} ${dbt.title}`,
+            description: `${dbt.party || ''} — ${remAmt} ${appState.settings.currency}`
+          });
+        }
+        break;
+      }
+      case "alert-log-salary":
+        closeAccessibleModal(document.getElementById("alertsModal"));
+        activateWorkspace("tab-personal");
+        openTxModal("income", "salary");
+        break;
+      case "alert-ack-salary":
+        appState.settings.lastSalaryAckMonth = getLocalTodayStr().slice(0, 7);
+        persistState();
+        renderAll();
+        break;
     }
   });
 
@@ -3052,31 +3653,40 @@ document.addEventListener("DOMContentLoaded", async () => {
   const txTypeInput = document.getElementById("txType");
   const txCatSelect = document.getElementById("txCategorySelect");
 
-  function updateTxConversionPreview() {
+  function updateTxConversionPreview(useStoredRate = false) {
     const currSelect = document.getElementById("txCurrencySelect");
     const amtInput = document.getElementById("txAmountInput");
     const infoBox = document.getElementById("txConversionInfo");
     const convertedVal = document.getElementById("txConvertedVal");
+    const rateInput = document.getElementById("txHistRateInput");
     if (!currSelect || !amtInput || !infoBox || !convertedVal) return;
 
     const curr = currSelect.value;
     const amt = parseFloat(amtInput.value);
 
-    if (curr === "BASE" || curr === appState.settings.currency || isNaN(amt) || amt <= 0) {
+    if (curr === "BASE" || curr === appState.settings.currency) {
       infoBox.classList.add("hidden");
       return;
     }
 
-    const rate = curr === "USD" ? (Number(appState.rates.usd) || 1) : (Number(appState.rates.eur) || 1);
-    const baseEq = amt * rate;
-    convertedVal.textContent = `≈ ${baseEq.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${appState.settings.currency}`;
+    const defaultRate = curr === "USD" ? (Number(appState.rates.usd) || 1) : (Number(appState.rates.eur) || 1);
+    if (rateInput && !useStoredRate) {
+      rateInput.value = String(defaultRate);
+    }
+    const activeRate = (rateInput && parseFloat(rateInput.value) > 0) ? parseFloat(rateInput.value) : defaultRate;
+    const baseEq = !isNaN(amt) && amt > 0 ? (amt * activeRate) : 0;
+    const dec = typeof getCurrencyDecimals === "function" ? getCurrencyDecimals(appState.settings.currency) : 2;
+    convertedVal.textContent = !isNaN(amt) && amt > 0
+      ? `≈ ${baseEq.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec })} ${appState.settings.currency}`
+      : `0 ${appState.settings.currency}`;
     infoBox.classList.remove("hidden");
   }
 
-  document.getElementById("txAmountInput")?.addEventListener("input", updateTxConversionPreview);
-  document.getElementById("txCurrencySelect")?.addEventListener("change", updateTxConversionPreview);
+  document.getElementById("txAmountInput")?.addEventListener("input", () => updateTxConversionPreview(true));
+  document.getElementById("txHistRateInput")?.addEventListener("input", () => updateTxConversionPreview(true));
+  document.getElementById("txCurrencySelect")?.addEventListener("change", () => updateTxConversionPreview(false));
 
-  function openTxModal(type) {
+  function openTxModal(type, defaultCategory = null) {
     txTypeInput.value = type;
     document.getElementById("txEditId").value = "";
     const lang = appState.settings.lang;
@@ -3086,13 +3696,15 @@ document.addEventListener("DOMContentLoaded", async () => {
       ? (lang === 'ar' ? 'إضافة مصدر دخل مالي' : lang === 'es' ? 'Agregar Fuente de Ingreso' : 'Add Financial Income')
       : (lang === 'ar' ? 'إضافة التزام مالي شهري' : lang === 'es' ? 'Agregar Obligación Mensual' : 'Add Monthly Obligation');
 
-    populatePersonalCats(type);
+    populatePersonalCats(type, defaultCategory);
 
     document.getElementById("txTitleInput").value = "";
     document.getElementById("txAmountInput").value = "";
     document.getElementById("txDateInput").value = getLocalTodayStr();
     const currSelect = document.getElementById("txCurrencySelect");
     if (currSelect) currSelect.value = "BASE";
+    const rateInput = document.getElementById("txHistRateInput");
+    if (rateInput) rateInput.value = "";
     document.getElementById("txConversionInfo")?.classList.add("hidden");
     document.getElementById("newPersonalCatBox")?.classList.add("hidden");
     openAccessibleModal(txModal, document.getElementById("txTitleInput"));
@@ -3146,14 +3758,18 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     document.getElementById("txTitleInput").value = item.title;
     const currSelect = document.getElementById("txCurrencySelect");
+    const rateInput = document.getElementById("txHistRateInput");
     if ((item.currency === "USD" || item.currency === "EUR") && item.currency !== appState.settings.currency && item.foreignAmount) {
       if (currSelect) currSelect.value = item.currency;
       document.getElementById("txAmountInput").value = item.foreignAmount;
+      if (rateInput) rateInput.value = String(item.exchangeRate || (item.currency === "USD" ? appState.rates.usd : appState.rates.eur) || 1);
+      updateTxConversionPreview(true);
     } else {
       if (currSelect) currSelect.value = "BASE";
       document.getElementById("txAmountInput").value = item.amount;
+      if (rateInput) rateInput.value = "";
+      updateTxConversionPreview(false);
     }
-    updateTxConversionPreview();
     document.getElementById("txDateInput").value = item.date;
     document.getElementById("newPersonalCatBox")?.classList.add("hidden");
     openAccessibleModal(txModal, document.getElementById("txTitleInput"));
@@ -3206,21 +3822,20 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     const currCode = document.getElementById("txCurrencySelect")?.value || "BASE";
-    let finalBaseAmount = rawAmount;
-    let currency = appState.settings.currency;
+    const baseCurr = appState.settings.currency;
+    const rBase = (v) => (typeof roundCurrency === "function" ? roundCurrency(v, baseCurr) : Number(Number(v || 0).toFixed(2)));
+    const histRateVal = parseFloat(document.getElementById("txHistRateInput")?.value);
+    let finalBaseAmount = rBase(rawAmount);
+    let currency = baseCurr;
     let foreignAmount = null;
     let exchangeRate = 1;
 
-    if (currCode === "USD" && appState.settings.currency !== "USD") {
-      currency = "USD";
-      exchangeRate = Number(appState.rates.usd) || 1;
-      foreignAmount = rawAmount;
-      finalBaseAmount = Number((rawAmount * exchangeRate).toFixed(2));
-    } else if (currCode === "EUR" && appState.settings.currency !== "EUR") {
-      currency = "EUR";
-      exchangeRate = Number(appState.rates.eur) || 1;
-      foreignAmount = rawAmount;
-      finalBaseAmount = Number((rawAmount * exchangeRate).toFixed(2));
+    if ((currCode === "USD" || currCode === "EUR") && baseCurr !== currCode) {
+      currency = currCode;
+      const liveDefault = currCode === "USD" ? (Number(appState.rates.usd) || 1) : (Number(appState.rates.eur) || 1);
+      exchangeRate = (!isNaN(histRateVal) && histRateVal > 0) ? histRateVal : liveDefault;
+      foreignAmount = rBase(rawAmount);
+      finalBaseAmount = rBase(rawAmount * exchangeRate);
     }
 
     if (editId) {
@@ -3250,6 +3865,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (isIncome) {
         appState.personalIncomes.unshift(item);
         paginationState.incomesPage = 1;
+        if (category === "salary" && date) {
+          appState.settings.lastSalaryAckMonth = date.slice(0, 7);
+        }
       } else {
         appState.personalObligations.unshift(item);
         paginationState.obligationsPage = 1;
@@ -3304,6 +3922,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (assetPurchasePriceInput) {
       assetPurchasePriceInput.value = (ast.purchasePrice !== undefined && ast.purchasePrice !== null) ? ast.purchasePrice : (ast.unitPrice || "");
     }
+    const deductWrap = document.getElementById("assetDeductCashWrap");
+    const deductCheck = document.getElementById("assetDeductCashCheck");
+    if (deductWrap) deductWrap.classList.add("hidden");
+    if (deductCheck) deductCheck.checked = false;
 
     openAccessibleModal(assetModal, document.getElementById("assetNameInput"));
   };
@@ -3320,6 +3942,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     goldKaratBox?.classList.add("hidden");
     assetUnitPriceInput.value = appState.rates.usd;
     if (assetPurchasePriceInput) assetPurchasePriceInput.value = "";
+    const deductWrap = document.getElementById("assetDeductCashWrap");
+    const deductCheck = document.getElementById("assetDeductCashCheck");
+    if (deductWrap) deductWrap.classList.remove("hidden");
+    if (deductCheck) deductCheck.checked = false;
     openAccessibleModal(assetModal, document.getElementById("assetNameInput"));
   });
 
@@ -3387,6 +4013,22 @@ document.addEventListener("DOMContentLoaded", async () => {
       };
       appState.assets.push(item);
       paginationState.assetsPage = 1;
+      const shouldDeductCash = Boolean(document.getElementById("assetDeductCashCheck")?.checked);
+      const totalCostVal = typeof roundCurrency === "function"
+        ? roundCurrency(quantity * purchasePrice, appState.settings.currency)
+        : Number((quantity * purchasePrice).toFixed(2));
+      if (shouldDeductCash && totalCostVal > 0) {
+        appState.personalObligations.unshift({
+          id: generateUniqueId('exp'),
+          title: `${tr('شراء أصل:', 'Asset Purchase:', 'Compra Activo:')} ${name}`,
+          amount: totalCostVal,
+          date: getLocalTodayStr(),
+          category: "other",
+          currency: appState.settings.currency,
+          foreignAmount: null,
+          exchangeRate: 1
+        });
+      }
       showToast(tr('تم تسجيل الأصل وحساب صافي الثروة والعائد', 'Asset added & Net Worth recalculated', 'Activo registrado y patrimonio recalculado'));
     }
 
@@ -3428,6 +4070,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     const platform = document.getElementById("channelPlatformSelect").value;
     const name = document.getElementById("channelNameInput").value.trim();
     const lang = appState.settings.lang;
+    if (!name) {
+      showToast((i18n[lang] || i18n.en).err_fill_required_fields || tr('يرجى إدخال اسم القناة', 'Please enter channel name', 'Ingrese el nombre del canal'), 'error');
+      return;
+    }
 
     if (editId) {
       const chn = appState.channels.find(c => c.id === editId);
@@ -3456,29 +4102,38 @@ document.addEventListener("DOMContentLoaded", async () => {
   const creatorFlowSelect = document.getElementById("creatorTxFlowSelect");
   const creatorCatSelect = document.getElementById("creatorTxCatSelect");
 
-  function updateCreatorTxConversionPreview() {
+  function updateCreatorTxConversionPreview(useStoredRate = false) {
     const currSelect = document.getElementById("creatorTxCurrencySelect");
     const amtInput = document.getElementById("creatorTxAmountInput");
     const infoBox = document.getElementById("creatorConversionInfo");
     const convertedVal = document.getElementById("creatorConvertedVal");
+    const rateInput = document.getElementById("creatorTxHistRateInput");
     if (!currSelect || !amtInput || !infoBox || !convertedVal) return;
 
     const curr = currSelect.value;
     const amt = parseFloat(amtInput.value);
 
-    if (curr === "BASE" || curr === appState.settings.currency || isNaN(amt) || amt <= 0) {
+    if (curr === "BASE" || curr === appState.settings.currency) {
       infoBox.classList.add("hidden");
       return;
     }
 
-    const rate = curr === "USD" ? (Number(appState.rates.usd) || 1) : (Number(appState.rates.eur) || 1);
-    const baseEq = amt * rate;
-    convertedVal.textContent = `≈ ${baseEq.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${appState.settings.currency}`;
+    const defaultRate = curr === "USD" ? (Number(appState.rates.usd) || 1) : (Number(appState.rates.eur) || 1);
+    if (rateInput && !useStoredRate) {
+      rateInput.value = String(defaultRate);
+    }
+    const activeRate = (rateInput && parseFloat(rateInput.value) > 0) ? parseFloat(rateInput.value) : defaultRate;
+    const baseEq = !isNaN(amt) && amt > 0 ? (amt * activeRate) : 0;
+    const dec = typeof getCurrencyDecimals === "function" ? getCurrencyDecimals(appState.settings.currency) : 2;
+    convertedVal.textContent = !isNaN(amt) && amt > 0
+      ? `≈ ${baseEq.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec })} ${appState.settings.currency}`
+      : `0 ${appState.settings.currency}`;
     infoBox.classList.remove("hidden");
   }
 
-  document.getElementById("creatorTxAmountInput")?.addEventListener("input", updateCreatorTxConversionPreview);
-  document.getElementById("creatorTxCurrencySelect")?.addEventListener("change", updateCreatorTxConversionPreview);
+  document.getElementById("creatorTxAmountInput")?.addEventListener("input", () => updateCreatorTxConversionPreview(true));
+  document.getElementById("creatorTxHistRateInput")?.addEventListener("input", () => updateCreatorTxConversionPreview(true));
+  document.getElementById("creatorTxCurrencySelect")?.addEventListener("change", () => updateCreatorTxConversionPreview(false));
 
   function populateCreatorCats() {
     const flow = creatorFlowSelect.value;
@@ -3505,14 +4160,18 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (cStatEl) cStatEl.value = tx.status || "paid";
     document.getElementById("creatorTxTitleInput").value = tx.title;
     const currSelect = document.getElementById("creatorTxCurrencySelect");
+    const rateInput = document.getElementById("creatorTxHistRateInput");
     if ((tx.currency === "USD" || tx.currency === "EUR") && tx.currency !== appState.settings.currency && tx.foreignAmount) {
       if (currSelect) currSelect.value = tx.currency;
       document.getElementById("creatorTxAmountInput").value = tx.foreignAmount;
+      if (rateInput) rateInput.value = String(tx.exchangeRate || (tx.currency === "USD" ? appState.rates.usd : appState.rates.eur) || 1);
+      updateCreatorTxConversionPreview(true);
     } else {
       if (currSelect) currSelect.value = "BASE";
       document.getElementById("creatorTxAmountInput").value = tx.amount;
+      if (rateInput) rateInput.value = "";
+      updateCreatorTxConversionPreview(false);
     }
-    updateCreatorTxConversionPreview();
     document.getElementById("creatorTxDateInput").value = tx.date;
     openAccessibleModal(creatorTxModal, document.getElementById("creatorTxTitleInput"));
   };
@@ -3561,21 +4220,20 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     const currCode = document.getElementById("creatorTxCurrencySelect")?.value || "BASE";
-    let finalBaseAmount = rawAmount;
-    let currency = appState.settings.currency;
+    const baseCurr = appState.settings.currency;
+    const rBase = (v) => (typeof roundCurrency === "function" ? roundCurrency(v, baseCurr) : Number(Number(v || 0).toFixed(2)));
+    const histRateVal = parseFloat(document.getElementById("creatorTxHistRateInput")?.value);
+    let finalBaseAmount = rBase(rawAmount);
+    let currency = baseCurr;
     let foreignAmount = null;
     let exchangeRate = 1;
 
-    if (currCode === "USD" && appState.settings.currency !== "USD") {
-      currency = "USD";
-      exchangeRate = Number(appState.rates.usd) || 1;
-      foreignAmount = rawAmount;
-      finalBaseAmount = Number((rawAmount * exchangeRate).toFixed(2));
-    } else if (currCode === "EUR" && appState.settings.currency !== "EUR") {
-      currency = "EUR";
-      exchangeRate = Number(appState.rates.eur) || 1;
-      foreignAmount = rawAmount;
-      finalBaseAmount = Number((rawAmount * exchangeRate).toFixed(2));
+    if ((currCode === "USD" || currCode === "EUR") && baseCurr !== currCode) {
+      currency = currCode;
+      const liveDefault = currCode === "USD" ? (Number(appState.rates.usd) || 1) : (Number(appState.rates.eur) || 1);
+      exchangeRate = (!isNaN(histRateVal) && histRateVal > 0) ? histRateVal : liveDefault;
+      foreignAmount = rBase(rawAmount);
+      finalBaseAmount = rBase(rawAmount * exchangeRate);
     }
 
     if (editId) {
@@ -3623,29 +4281,38 @@ document.addEventListener("DOMContentLoaded", async () => {
   const flFlowSelect = document.getElementById("flTxFlowSelect");
   const flCatSelect = document.getElementById("flTxCategorySelect");
 
-  function updateFlTxConversionPreview() {
+  function updateFlTxConversionPreview(useStoredRate = false) {
     const currSelect = document.getElementById("flTxCurrencySelect");
     const amtInput = document.getElementById("flTxAmountInput");
     const infoBox = document.getElementById("flConversionInfo");
     const convertedVal = document.getElementById("flConvertedVal");
+    const rateInput = document.getElementById("flTxHistRateInput");
     if (!currSelect || !amtInput || !infoBox || !convertedVal) return;
 
     const curr = currSelect.value;
     const amt = parseFloat(amtInput.value);
 
-    if (curr === "BASE" || curr === appState.settings.currency || isNaN(amt) || amt <= 0) {
+    if (curr === "BASE" || curr === appState.settings.currency) {
       infoBox.classList.add("hidden");
       return;
     }
 
-    const rate = curr === "USD" ? (Number(appState.rates.usd) || 1) : (Number(appState.rates.eur) || 1);
-    const baseEq = amt * rate;
-    convertedVal.textContent = `≈ ${baseEq.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${appState.settings.currency}`;
+    const defaultRate = curr === "USD" ? (Number(appState.rates.usd) || 1) : (Number(appState.rates.eur) || 1);
+    if (rateInput && !useStoredRate) {
+      rateInput.value = String(defaultRate);
+    }
+    const activeRate = (rateInput && parseFloat(rateInput.value) > 0) ? parseFloat(rateInput.value) : defaultRate;
+    const baseEq = !isNaN(amt) && amt > 0 ? (amt * activeRate) : 0;
+    const dec = typeof getCurrencyDecimals === "function" ? getCurrencyDecimals(appState.settings.currency) : 2;
+    convertedVal.textContent = !isNaN(amt) && amt > 0
+      ? `≈ ${baseEq.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec })} ${appState.settings.currency}`
+      : `0 ${appState.settings.currency}`;
     infoBox.classList.remove("hidden");
   }
 
-  document.getElementById("flTxAmountInput")?.addEventListener("input", updateFlTxConversionPreview);
-  document.getElementById("flTxCurrencySelect")?.addEventListener("change", updateFlTxConversionPreview);
+  document.getElementById("flTxAmountInput")?.addEventListener("input", () => updateFlTxConversionPreview(true));
+  document.getElementById("flTxHistRateInput")?.addEventListener("input", () => updateFlTxConversionPreview(true));
+  document.getElementById("flTxCurrencySelect")?.addEventListener("change", () => updateFlTxConversionPreview(false));
 
   function populateFreelanceCats(selectedVal = null) {
     const flow = flFlowSelect.value;
@@ -3678,14 +4345,18 @@ document.addEventListener("DOMContentLoaded", async () => {
     populateFreelanceCats(tx.category);
     document.getElementById("flTxTitleInput").value = tx.title || "";
     const currSelect = document.getElementById("flTxCurrencySelect");
+    const rateInput = document.getElementById("flTxHistRateInput");
     if ((tx.currency === "USD" || tx.currency === "EUR") && tx.currency !== appState.settings.currency && tx.foreignAmount) {
       if (currSelect) currSelect.value = tx.currency;
       document.getElementById("flTxAmountInput").value = tx.foreignAmount;
+      if (rateInput) rateInput.value = String(tx.exchangeRate || (tx.currency === "USD" ? appState.rates.usd : appState.rates.eur) || 1);
+      updateFlTxConversionPreview(true);
     } else {
       if (currSelect) currSelect.value = "BASE";
       document.getElementById("flTxAmountInput").value = tx.amount;
+      if (rateInput) rateInput.value = "";
+      updateFlTxConversionPreview(false);
     }
-    updateFlTxConversionPreview();
     document.getElementById("flTxDateInput").value = tx.date;
     openAccessibleModal(flTxModal, document.getElementById("flTxTitleInput"));
   };
@@ -3729,21 +4400,20 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     const currCode = document.getElementById("flTxCurrencySelect")?.value || "BASE";
-    let finalBaseAmount = rawAmount;
-    let currency = appState.settings.currency;
+    const baseCurr = appState.settings.currency;
+    const rBase = (v) => (typeof roundCurrency === "function" ? roundCurrency(v, baseCurr) : Number(Number(v || 0).toFixed(2)));
+    const histRateVal = parseFloat(document.getElementById("flTxHistRateInput")?.value);
+    let finalBaseAmount = rBase(rawAmount);
+    let currency = baseCurr;
     let foreignAmount = null;
     let exchangeRate = 1;
 
-    if (currCode === "USD" && appState.settings.currency !== "USD") {
-      currency = "USD";
-      exchangeRate = Number(appState.rates.usd) || 1;
-      foreignAmount = rawAmount;
-      finalBaseAmount = Number((rawAmount * exchangeRate).toFixed(2));
-    } else if (currCode === "EUR" && appState.settings.currency !== "EUR") {
-      currency = "EUR";
-      exchangeRate = Number(appState.rates.eur) || 1;
-      foreignAmount = rawAmount;
-      finalBaseAmount = Number((rawAmount * exchangeRate).toFixed(2));
+    if ((currCode === "USD" || currCode === "EUR") && baseCurr !== currCode) {
+      currency = currCode;
+      const liveDefault = currCode === "USD" ? (Number(appState.rates.usd) || 1) : (Number(appState.rates.eur) || 1);
+      exchangeRate = (!isNaN(histRateVal) && histRateVal > 0) ? histRateVal : liveDefault;
+      foreignAmount = rBase(rawAmount);
+      finalBaseAmount = rBase(rawAmount * exchangeRate);
     }
 
     if (editId) {
@@ -3929,11 +4599,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   document.getElementById("btnExportCsv").addEventListener("click", () => {
-    // تعقيم الحقول لمنع ثغرة حقن صيغ الإكسيل (CSV Formula Injection)
+    // تعقيم الحقول لمنع ثغرة حقن صيغ الإكسيل (CSV Formula Injection بما فيها المسبوقة بمسافات)
     function sanitizeCsvCell(value) {
       if (value === null || value === undefined) return '""';
       let str = String(value);
-      if (/^[=\+\-@\t\r]/.test(str)) {
+      if (/^[\s\u00A0]*[=\+\-@\t\r]/.test(str)) {
         str = "'" + str;
       }
       return `"${str.replace(/"/g, '""')}"`;
@@ -3991,6 +4661,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
     (appState.savingsGoals || []).forEach(g => {
       csvContent += `${sanitizeCsvCell("Savings Goal")},${sanitizeCsvCell(`Target: ${g.targetAmount}`)},${sanitizeCsvCell(g.title)},${sanitizeCsvCell(g.savedAmount)},${sanitizeCsvCell(g.targetDate || "")},${sanitizeCsvCell(appState.settings.currency)},${sanitizeCsvCell("")},${sanitizeCsvCell("")}\n`;
+    });
+    (appState.certificates || []).forEach(c => {
+      const rateDesc = c.rateType === "tiered" ? `Tiered (${(c.yearlyRates || []).join("%/")})` : `Fixed (${c.fixedRate}%)`;
+      csvContent += `${sanitizeCsvCell("Bank Certificate")},${sanitizeCsvCell(c.bankName)},${sanitizeCsvCell(`${c.name || c.bankName} [${rateDesc}]`)},${sanitizeCsvCell(c.principal)},${sanitizeCsvCell(`${c.startDate} -> ${c.maturityDate}`)},${sanitizeCsvCell(c.currency || appState.settings.currency)},${sanitizeCsvCell("")},${sanitizeCsvCell("")}\n`;
     });
 
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
@@ -4127,11 +4801,52 @@ document.addEventListener("DOMContentLoaded", async () => {
   window.payDebtInstallment = async function(id) {
     const d = (appState.debts || []).find(x => x.id === id);
     if (!d) return;
-    const remAmt = Math.max(0, Number(d.totalAmount) - Number(d.paidAmount));
+    const baseCurr = appState?.settings?.currency || "USD";
+    const rBase = (v) => (typeof roundCurrency === "function" ? roundCurrency(v, baseCurr) : Number(Number(v || 0).toFixed(2)));
+    const remAmt = Math.max(0, rBase(Number(d.totalAmount) - Number(d.paidAmount)));
     const remInst = Math.max(1, Number(d.totalInstallments || 1) - Number(d.paidInstallments || 0));
-    const oneInstallment = Number((remAmt / remInst).toFixed(2));
-    d.paidAmount = Math.min(Number(d.totalAmount), Number((Number(d.paidAmount) + oneInstallment).toFixed(2)));
+    const oneInstallment = rBase(remAmt / remInst);
+    if (oneInstallment <= 0) return;
+
+    const dict = i18n[appState?.settings?.lang || "ar"] || i18n.en;
+    const isOwedByMe = d.direction !== "owed_to_me";
+    const formattedAmt = formatMoney(oneInstallment, true);
+    const shouldAlsoRecordCash = await requestConfirmation(
+      dict.btn_pay_installment || tr('تسجيل قسط', 'Record Installment', 'Registrar Cuota'),
+      (dict.debt_pay_prompt_msg || "Also record this installment ({amt}) in your cash ledger so Net Worth stays balanced?").replace("{amt}", formattedAmt)
+    );
+
+    d.paidAmount = Math.min(Number(d.totalAmount), rBase(Number(d.paidAmount) + oneInstallment));
     d.paidInstallments = Math.min(Number(d.totalInstallments || 1), Number(d.paidInstallments || 0) + 1);
+
+    if (shouldAlsoRecordCash) {
+      const todayStr = getLocalTodayStr();
+      if (isOwedByMe) {
+        appState.personalObligations.unshift({
+          id: generateUniqueId("exp"),
+          title: `${tr('سداد قسط:', 'Installment Paid:', 'Pago de cuota:')} ${d.title}`,
+          amount: oneInstallment,
+          date: todayStr,
+          category: "loans",
+          currency: baseCurr,
+          foreignAmount: null,
+          exchangeRate: 1,
+          linkedDebtId: d.id
+        });
+      } else {
+        appState.personalIncomes.unshift({
+          id: generateUniqueId("inc"),
+          title: `${tr('تحصيل دين/مستحق:', 'Debt Collected:', 'Cobro de deuda:')} ${d.title}`,
+          amount: oneInstallment,
+          date: todayStr,
+          category: "returns",
+          currency: baseCurr,
+          foreignAmount: null,
+          exchangeRate: 1
+        });
+      }
+    }
+
     await persistState();
     renderAll();
     showToast(tr('تم تسجيل سداد القسط بنجاح', 'Installment paid successfully', 'Cuota pagada con éxito'));
@@ -4151,14 +4866,19 @@ document.addEventListener("DOMContentLoaded", async () => {
     e.preventDefault();
     if (!appState.debts) appState.debts = [];
     const editId = document.getElementById("debtEditId").value;
+    const title = document.getElementById("debtTitleInput").value.trim();
     const totalAmount = parseFloat(document.getElementById("debtTotalInput").value) || 0;
-    const paidAmount = Math.min(totalAmount, parseFloat(document.getElementById("debtPaidInput").value) || 0);
+    if (!title || totalAmount <= 0) {
+      showToast((i18n[appState?.settings?.lang || "ar"] || i18n.en).err_positive_amount || tr('يرجى إدخال اسم الدين ومبلغ أكبر من الصفر', 'Enter title and amount > 0', 'Ingrese título y monto > 0'), 'error');
+      return;
+    }
+    const paidAmount = Math.min(totalAmount, Math.max(0, parseFloat(document.getElementById("debtPaidInput").value) || 0));
     const totalInstallments = Math.max(1, parseInt(document.getElementById("debtTotalInstInput").value, 10) || 1);
     const paidInstallments = Math.min(totalInstallments, Math.max(0, parseInt(document.getElementById("debtPaidInstInput").value, 10) || 0));
     const item = {
       id: editId || generateUniqueId("dbt"),
       direction: document.getElementById("debtDirectionSelect").value,
-      title: document.getElementById("debtTitleInput").value.trim(),
+      title,
       party: document.getElementById("debtPartyInput").value.trim(),
       totalAmount,
       paidAmount,
@@ -4221,11 +4941,18 @@ document.addEventListener("DOMContentLoaded", async () => {
     e.preventDefault();
     if (!appState.savingsGoals) appState.savingsGoals = [];
     const editId = document.getElementById("goalEditId").value;
+    const title = document.getElementById("goalTitleInput").value.trim();
+    const targetAmount = parseFloat(document.getElementById("goalTargetInput").value) || 0;
+    const savedAmount = Math.max(0, parseFloat(document.getElementById("goalSavedInput").value) || 0);
+    if (!title || targetAmount <= 0) {
+      showToast((i18n[appState?.settings?.lang || "ar"] || i18n.en).err_positive_amount || tr('يرجى إدخال اسم الهدف ومبلغ مستهدف أكبر من الصفر', 'Enter goal title and target > 0', 'Ingrese título y meta > 0'), 'error');
+      return;
+    }
     const item = {
       id: editId || generateUniqueId("gol"),
-      title: document.getElementById("goalTitleInput").value.trim(),
-      targetAmount: parseFloat(document.getElementById("goalTargetInput").value) || 0,
-      savedAmount: parseFloat(document.getElementById("goalSavedInput").value) || 0,
+      title,
+      targetAmount,
+      savedAmount,
       targetDate: document.getElementById("goalDateInput").value
     };
     if (editId) {
@@ -4406,12 +5133,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (isNaN(rawAmt) || rawAmt <= 0) return;
 
     const currSel = document.getElementById("pmtCurrencySelect").value;
-    const recCurr = currSel === "BASE" ? appState.settings.currency : currSel;
-    const recRate = recCurr === appState.settings.currency ? 1 : (recCurr === "USD" ? (Number(appState.rates.usd) || 1) : (Number(appState.rates.eur) || 1));
-    const baseAmt = Number((rawAmt * recRate).toFixed(2));
-    const agreedCurr = prj.currency || appState.settings.currency;
-    const agreedRate = agreedCurr === appState.settings.currency ? 1 : (agreedCurr === "USD" ? (Number(appState.rates.usd) || 1) : (Number(appState.rates.eur) || 1));
-    const agreedEq = recCurr === agreedCurr ? rawAmt : Number((baseAmt / agreedRate).toFixed(2));
+    const baseCurr = appState.settings.currency;
+    const rCurr = (v, c) => (typeof roundCurrency === "function" ? roundCurrency(v, c) : Number(Number(v || 0).toFixed(2)));
+    const recCurr = currSel === "BASE" ? baseCurr : currSel;
+    const recRate = recCurr === baseCurr ? 1 : (recCurr === "USD" ? (Number(appState.rates.usd) || 1) : (Number(appState.rates.eur) || 1));
+    const baseAmt = rCurr(rawAmt * recRate, baseCurr);
+    const agreedCurr = prj.currency || baseCurr;
+    const agreedRate = agreedCurr === baseCurr ? 1 : (agreedCurr === "USD" ? (Number(appState.rates.usd) || 1) : (Number(appState.rates.eur) || 1));
+    const agreedEq = recCurr === agreedCurr ? rCurr(rawAmt, agreedCurr) : rCurr(baseAmt / agreedRate, agreedCurr);
 
     if (!prj.payments) prj.payments = [];
     prj.payments.push({
@@ -4501,11 +5230,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
 
-  async function deriveAesKey(password, salt) {
+  async function deriveAesKey(password, salt, iterations = 600000) {
     const enc = new TextEncoder();
     const keyMat = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
     return crypto.subtle.deriveKey(
-      { name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" },
+      { name: "PBKDF2", salt, iterations, hash: "SHA-256" },
       keyMat,
       { name: "AES-GCM", length: 256 },
       false,
@@ -4527,7 +5256,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     try {
       const salt = crypto.getRandomValues(new Uint8Array(16));
       const iv = crypto.getRandomValues(new Uint8Array(12));
-      const key = await deriveAesKey(pwd, salt);
+      const iterations = 600000;
+      const key = await deriveAesKey(pwd, salt, iterations);
       const encoded = new TextEncoder().encode(JSON.stringify(appState));
       const cipher = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, encoded);
       const b64 = (buf) => {
@@ -4538,7 +5268,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
         return btoa(binary);
       };
-      const payload = { puretech_encrypted: true, v: 9, salt: b64(salt), iv: b64(iv), data: b64(cipher) };
+      const payload = { puretech_encrypted: true, v: 10, kdf: { name: "PBKDF2", hash: "SHA-256", iterations }, salt: b64(salt), iv: b64(iv), data: b64(cipher) };
       const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -4572,7 +5302,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         );
         if (!pwd) return;
         const fromB64 = (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-        const key = await deriveAesKey(pwd, fromB64(parsed.salt));
+        const storedIters = Math.min(2000000, Math.max(10000, Number(parsed?.kdf?.iterations || 100000)));
+        const key = await deriveAesKey(pwd, fromB64(parsed.salt), storedIters);
         const decrypted = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(parsed.iv) }, key, fromB64(parsed.data));
         const rawState = JSON.parse(new TextDecoder().decode(decrypted));
 
@@ -4610,17 +5341,48 @@ document.addEventListener("DOMContentLoaded", async () => {
     openAccessibleModal(csvModal, document.getElementById("csvFileInput"));
   });
 
-  function parseCsvLine(line) {
-    const res = [];
-    let cur = "", inQuotes = false;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      if (ch === '"') { inQuotes = !inQuotes; }
-      else if (ch === ',' && !inQuotes) { res.push(cur.trim()); cur = ""; }
-      else cur += ch;
+  function parseCsvFull(text) {
+    const clean = String(text || "").replace(/^\uFEFF/, "");
+    const rows = [];
+    let row = [];
+    let cell = "";
+    let inQuotes = false;
+    for (let i = 0; i < clean.length; i++) {
+      const ch = clean[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (clean[i + 1] === '"') {
+            cell += '"';
+            i++;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          cell += ch;
+        }
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        row.push(cell.trim());
+        cell = "";
+      } else if (ch === '\r') {
+        if (clean[i + 1] === '\n') i++;
+        row.push(cell.trim());
+        if (row.some(Boolean)) rows.push(row);
+        row = [];
+        cell = "";
+      } else if (ch === '\n') {
+        row.push(cell.trim());
+        if (row.some(Boolean)) rows.push(row);
+        row = [];
+        cell = "";
+      } else {
+        cell += ch;
+      }
     }
-    res.push(cur.trim());
-    return res;
+    row.push(cell.trim());
+    if (row.some(Boolean)) rows.push(row);
+    return rows;
   }
 
   document.getElementById("csvFileInput")?.addEventListener("change", (e) => {
@@ -4628,14 +5390,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (ev) => {
-      const text = String(ev.target.result || "").replace(/^﻿/, "");
-      const lines = text.split(/\r?\n/).filter(l => l.trim());
-      if (lines.length < 2) {
+      const allRows = parseCsvFull(ev.target.result);
+      if (allRows.length < 2) {
         showToast(tr('الملف فارغ أو لا يحتوي على صفوف كافية', 'CSV file is empty', 'Archivo CSV vacío'), 'error');
         return;
       }
-      const headers = parseCsvLine(lines[0]);
-      parsedCsvRows = lines.slice(1).map(parseCsvLine);
+      const headers = allRows[0];
+      parsedCsvRows = allRows.slice(1);
       const fillCol = (selId, matchIdx) => {
         const sel = document.getElementById(selId);
         sel.innerHTML = headers.map((h, i) => `<option value="${i}">${escapeHtml(h || `Col ${i+1}`)}</option>`).join("");
@@ -5238,11 +5999,282 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   scheduleWorkspaceTour(activeWorkspaceId, 240);
+
+  // ========================================================================
+  // 17. PAYDAY CHECK-IN, SMART ALERTS HUB & BANK CERTIFICATES CONTROLLERS
+  // ========================================================================
+  document.getElementById("paydayDayInput")?.addEventListener("change", async (e) => {
+    const rawDay = parseInt(e.target.value, 10);
+    const clamped = Math.min(31, Math.max(1, isNaN(rawDay) ? 27 : rawDay));
+    e.target.value = String(clamped);
+    appState.settings.paydayDay = clamped;
+    await persistState();
+    renderAll();
+    showToast(tr(`تم حفظ تاريخ استلام الراتب (يوم ${clamped} شهرياً)`, `Salary payday set to day ${clamped}`, `Día de cobro fijado al ${clamped}`));
+  });
+
+  document.getElementById("btnSalaryLogNow")?.addEventListener("click", () => {
+    openTxModal("income", "salary");
+  });
+
+  document.getElementById("btnSalaryAlreadyLogged")?.addEventListener("click", async () => {
+    appState.settings.lastSalaryAckMonth = getLocalTodayStr().slice(0, 7);
+    await persistState();
+    renderAll();
+    showToast(tr('تم تأكيد راتب هذا الشهر', 'Monthly salary check-in completed', 'Salario del mes confirmado'));
+  });
+
+  document.getElementById("btnSalarySnooze")?.addEventListener("click", async () => {
+    appState.settings.lastSalarySnoozeDate = getLocalTodayStr();
+    await persistState();
+    renderAll();
+  });
+
+  const alertsModal = document.getElementById("alertsModal");
+  document.getElementById("btnOpenAlerts")?.addEventListener("click", () => {
+    renderSmartAlertsAndPayday(calculateFinancials());
+    openAccessibleModal(alertsModal);
+  });
+
+  document.getElementById("btnEnablePwaAlerts")?.addEventListener("click", async () => {
+    const dict = i18n[appState?.settings?.lang || "ar"] || i18n.en;
+    if (typeof window.Notification !== "function") {
+      showToast(tr('المتصفح لا يدعم إشعارات النظام', 'System notifications not supported in this browser', 'Notificaciones no soportadas'), 'error');
+      return;
+    }
+    try {
+      const permission = await window.Notification.requestPermission();
+      if (permission === "granted") {
+        appState.settings.pwaAlertsEnabled = true;
+        await persistState();
+        renderAll();
+        showToast(dict.pwa_alerts_enabled || 'PWA alerts enabled');
+      } else {
+        appState.settings.pwaAlertsEnabled = false;
+        await persistState();
+        renderSmartAlertsAndPayday(calculateFinancials());
+        showToast(dict.pwa_alerts_denied || 'Notification permission denied', 'info');
+      }
+    } catch (_) {
+      showToast(dict.pwa_alerts_denied || 'Notification permission error', 'error');
+    }
+  });
+
+  // Bank & Investment Certificates CRUD + Dynamic Multi-Year Step-up UI
+  const certModal = document.getElementById("certModal");
+  const certRateTypeSel = document.getElementById("certRateTypeSelect");
+  const certFixedBox = document.getElementById("certFixedRateBox");
+  const certTieredBox = document.getElementById("certTieredRatesBox");
+  const certYearlyList = document.getElementById("certYearlyRatesList");
+
+  function syncCertRateBoxes() {
+    const isTiered = certRateTypeSel?.value === "tiered";
+    if (certFixedBox) certFixedBox.classList.toggle("hidden", isTiered);
+    if (certTieredBox) certTieredBox.classList.toggle("hidden", !isTiered);
+    updateCertLivePreview();
+  }
+
+  function renderCertYearInputs(rates = [19, 17, 15]) {
+    if (!certYearlyList) return;
+    const dict = i18n[appState?.settings?.lang || "ar"] || i18n.en;
+    const yearLbl = dict.cert_year_label || "Year";
+    certYearlyList.innerHTML = rates.map((val, idx) => `
+      <div class="flex items-center gap-1.5 bg-surface p-2 rounded-xl border border-hairline">
+        <label for="certTierYear_${idx}" class="text-[11px] font-bold text-subink shrink-0">${escapeHtml(yearLbl)} ${idx + 1}:</label>
+        <input type="number" step="0.01" min="0" max="100" id="certTierYear_${idx}" name="cert_year_${idx}" autocomplete="off" inputmode="decimal" value="${Number(val || 0)}" class="cert-tier-input flex-1 min-w-0 atlas-input px-2 py-1 text-base sm:text-xs font-mono" aria-label="${escapeHtml(yearLbl)} ${idx + 1} (%)" />
+        <span class="text-xs font-mono text-subink shrink-0">%</span>
+        ${rates.length > 1 ? `<button type="button" data-remove-cert-year="${idx}" aria-label="${escapeHtml(dict.aria_delete_item || 'Remove year')}" class="w-7 h-7 flex items-center justify-center rounded-lg text-subink hover:text-negative shrink-0"><i class="fa-solid fa-xmark text-xs" aria-hidden="true"></i></button>` : ''}
+      </div>
+    `).join("");
+  }
+
+  function readCertYearlyRates() {
+    const inputs = [...document.querySelectorAll(".cert-tier-input")];
+    const parsed = inputs.map(inp => Math.max(0, Math.min(100, parseFloat(inp.value) || 0)));
+    return parsed.length > 0 ? parsed : [17];
+  }
+
+  function updateCertLivePreview() {
+    const previewEl = document.getElementById("certLivePreview");
+    if (!previewEl) return;
+    const principal = parseFloat(document.getElementById("certPrincipalInput")?.value) || 0;
+    if (principal <= 0) {
+      previewEl.classList.add("hidden");
+      return;
+    }
+    const currSel = document.getElementById("certCurrencySelect")?.value || "BASE";
+    const cCurr = currSel === "BASE" ? (appState?.settings?.currency || "EGP") : currSel;
+    const draft = {
+      principal,
+      currency: cCurr,
+      rateType: certRateTypeSel?.value || "fixed",
+      fixedRate: parseFloat(document.getElementById("certFixedRateInput")?.value) || 0,
+      yearlyRates: readCertYearlyRates(),
+      startDate: document.getElementById("certStartDateInput")?.value || getLocalTodayStr(),
+      maturityDate: document.getElementById("certMaturityDateInput")?.value || getLocalTodayStr(),
+      status: "active"
+    };
+    const m = typeof getCertificateMetrics === "function" ? getCertificateMetrics(draft, getLocalTodayStr()) : null;
+    if (!m) {
+      previewEl.classList.add("hidden");
+      return;
+    }
+    previewEl.textContent = `${tr('العائد الشهري الآن:', 'Est. Monthly:', 'Mensual Est.:')} +${formatForeignMoney(m.monthlyYield, cCurr, true)} · ${tr('إجمالي أرباح المدة:', 'Total Term Yield:', 'Rendimiento Total:')} +${formatForeignMoney(m.projectedTotalInterest, cCurr, true)}`;
+    previewEl.classList.remove("hidden");
+  }
+
+  window.openCertModal = function(editId = "") {
+    const dict = i18n[appState?.settings?.lang || "ar"] || i18n.en;
+    const titleEl = document.getElementById("certModalTitle");
+    const existing = editId ? (appState.certificates || []).find(c => c.id === editId) : null;
+    if (titleEl) {
+      titleEl.textContent = existing
+        ? (dict.modal_cert_edit || "Edit Bank Certificate")
+        : (dict.modal_cert_title || "Register Bank Certificate");
+    }
+
+    const baseOpt = document.getElementById("certCurrencyBaseOpt");
+    if (baseOpt) baseOpt.textContent = `${appState.settings.currency} (${tr('الأساسية', 'Base', 'Base')})`;
+
+    document.getElementById("certEditId").value = existing ? existing.id : "";
+    document.getElementById("certBankInput").value = existing ? (existing.bankName || "") : "";
+    document.getElementById("certNameInput").value = existing ? (existing.name || "") : "";
+    document.getElementById("certPrincipalInput").value = existing ? existing.principal : "";
+    document.getElementById("certCurrencySelect").value = (existing && (existing.currency === "USD" || existing.currency === "EUR") && existing.currency !== appState.settings.currency) ? existing.currency : "BASE";
+    document.getElementById("certPayoutFreqSelect").value = existing ? (existing.payoutFreq || "monthly") : "monthly";
+
+    const todayStr = getLocalTodayStr();
+    const defaultEnd = getLocalTodayStr(new Date(Date.now() + 3 * 365 * 86400000));
+    document.getElementById("certStartDateInput").value = existing ? (existing.startDate || todayStr) : todayStr;
+    document.getElementById("certMaturityDateInput").value = existing ? (existing.maturityDate || defaultEnd) : defaultEnd;
+
+    certRateTypeSel.value = existing ? (existing.rateType || "fixed") : "fixed";
+    document.getElementById("certFixedRateInput").value = existing ? (existing.fixedRate ?? 17) : "17";
+    renderCertYearInputs(existing && Array.isArray(existing.yearlyRates) && existing.yearlyRates.length > 0 ? existing.yearlyRates : [19, 17, 15]);
+    syncCertRateBoxes();
+    openAccessibleModal(certModal, document.getElementById("certBankInput"));
+  };
+
+  window.openEditCertModal = (id) => window.openCertModal(id);
+
+  window.redeemCertificate = async function(id) {
+    const crt = (appState.certificates || []).find(c => c.id === id);
+    if (!crt) return;
+    crt.status = "redeemed";
+    await persistState();
+    renderAll();
+    showToast(tr('تم تسجيل فك الشهادة البنكية بنجاح', 'Certificate marked as redeemed', 'Certificado marcado como cobrado'));
+  };
+
+  window.deleteCertificate = async function(id) {
+    const ok = await requestConfirmation(
+      tr('حذف الشهادة البنكية', 'Delete Certificate', 'Eliminar Certificado'),
+      tr('هل أنت متأكد من حذف هذه الشهادة؟', 'Delete this certificate record?', '¿Eliminar este certificado?')
+    );
+    if (ok) {
+      appState.certificates = (appState.certificates || []).filter(c => c.id !== id);
+      await persistState();
+      renderAll();
+      showToast(tr('تم حذف الشهادة', 'Certificate deleted', 'Certificado eliminado'));
+    }
+  };
+
+  document.getElementById("btnOpenAddCert")?.addEventListener("click", () => window.openCertModal(""));
+  certRateTypeSel?.addEventListener("change", syncCertRateBoxes);
+
+  document.getElementById("btnAddCertYear")?.addEventListener("click", () => {
+    const cur = readCertYearlyRates();
+    if (cur.length >= 20) return;
+    const lastVal = cur[cur.length - 1] ?? 15;
+    cur.push(lastVal);
+    renderCertYearInputs(cur);
+    updateCertLivePreview();
+  });
+
+  certYearlyList?.addEventListener("click", (e) => {
+    const rmBtn = e.target.closest("[data-remove-cert-year]");
+    if (!rmBtn) return;
+    const idx = parseInt(rmBtn.getAttribute("data-remove-cert-year"), 10);
+    const cur = readCertYearlyRates();
+    if (cur.length <= 1 || isNaN(idx)) return;
+    cur.splice(idx, 1);
+    renderCertYearInputs(cur);
+    updateCertLivePreview();
+  });
+
+  certYearlyList?.addEventListener("input", updateCertLivePreview);
+  ["certPrincipalInput", "certCurrencySelect", "certFixedRateInput", "certStartDateInput", "certMaturityDateInput"].forEach(id => {
+    document.getElementById(id)?.addEventListener("input", updateCertLivePreview);
+    document.getElementById(id)?.addEventListener("change", updateCertLivePreview);
+  });
+
+  document.getElementById("certForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!appState.certificates) appState.certificates = [];
+    const editId = document.getElementById("certEditId").value;
+    const bankName = document.getElementById("certBankInput").value.trim();
+    const name = document.getElementById("certNameInput").value.trim();
+    const principal = parseFloat(document.getElementById("certPrincipalInput").value) || 0;
+    const currSel = document.getElementById("certCurrencySelect").value;
+    const currency = currSel === "BASE" ? appState.settings.currency : currSel;
+    const payoutFreq = document.getElementById("certPayoutFreqSelect").value || "monthly";
+    const startDate = document.getElementById("certStartDateInput").value;
+    const maturityDate = document.getElementById("certMaturityDateInput").value;
+    const rateType = certRateTypeSel.value === "tiered" ? "tiered" : "fixed";
+    const fixedRate = Math.max(0, Math.min(100, parseFloat(document.getElementById("certFixedRateInput").value) || 0));
+    const yearlyRates = rateType === "tiered" ? readCertYearlyRates() : [fixedRate];
+
+    if (!bankName || principal <= 0 || !startDate || !maturityDate || maturityDate < startDate) {
+      showToast(tr('يرجى التحقق من اسم البنك والمبلغ المودع وتاريخ الربط والفك', 'Check bank name, principal > 0, and maturity >= start date', 'Verifica banco, capital y fechas'), 'error');
+      return;
+    }
+
+    const item = {
+      id: editId || generateUniqueId("crt"),
+      bankName,
+      name,
+      principal,
+      currency,
+      rateType,
+      fixedRate: rateType === "fixed" ? fixedRate : (yearlyRates[0] || 0),
+      yearlyRates,
+      startDate,
+      maturityDate,
+      payoutFreq,
+      status: "active"
+    };
+
+    if (editId) {
+      const idx = appState.certificates.findIndex(c => c.id === editId);
+      if (idx !== -1) {
+        item.status = appState.certificates[idx].status || "active";
+        appState.certificates[idx] = item;
+      }
+      showToast(tr('تم تعديل الشهادة البنكية بنجاح', 'Certificate updated', 'Certificado actualizado'));
+    } else {
+      appState.certificates.unshift(item);
+      showToast(tr('تم تسجيل الشهادة البنكية وإضافتها لأصولك', 'Bank certificate added to Assets', 'Certificado agregado a Activos'));
+    }
+
+    await persistState();
+    trackOperationAndRemind();
+    closeAccessibleModal(certModal);
+    renderAll();
+  });
 });
 
-// Register PWA Service Worker for 100% Offline Resilience
+// Register PWA Service Worker & Notify User When Updated Version Activates
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener?.("controllerchange", () => {
+      if (refreshing) return;
+      refreshing = true;
+      const dict = (typeof i18n !== "undefined" && i18n[appState?.settings?.lang || "ar"]) || {};
+      if (typeof showToast === "function") {
+        showToast(dict.pwa_update_toast || "New app update installed! Refresh to apply.", "info");
+      }
+    });
     navigator.serviceWorker.register("./sw.js")
       .then((reg) => {
         console.log("[PWA] Service Worker registered in scope:", reg.scope);
