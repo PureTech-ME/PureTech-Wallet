@@ -6,13 +6,13 @@
   color-scheme: dark;
 
   /* RGB Channel Tokens for Tailwind Alpha Composition */
-  --rgb-bg: 7 19 22;
-  --rgb-card: 15 33 38;
-  --rgb-muted: 22 45 51;
-  --rgb-border: 33 61 68;
-  --rgb-border-strong: 52 94 104;
-  --rgb-fg: 240 247 246;
-  --rgb-muted-fg: 148 179 184;
+  --rgb-bg: 8 19 23;
+  --rgb-card: 15 32 38;
+  --rgb-muted: 22 44 51;
+  --rgb-border: 27 52 60;
+  --rgb-border-strong: 82 126 137;
+  --rgb-fg: 242 247 246;
+  --rgb-muted-fg: 153 182 188;
 
   --rgb-brand-50: 240 253 250;
   --rgb-brand-100: 204 251 241;
@@ -36,12 +36,12 @@
 
   /* Semantic Concrete Color Tokens */
   --color-background: #071316;
-  --color-card: #0F2126;
-  --color-muted: #162D33;
-  --color-border: #213D44;
-  --color-border-strong: #345E68;
-  --color-foreground: #F0F7F6;
-  --color-muted-foreground: #94B3B8;
+  --color-card: #0E1F25;
+  --color-muted: #152930;
+  --color-border: #1B333B;
+  --color-border-strong: #527E89;
+  --color-foreground: #F2F7F6;
+  --color-muted-foreground: #99B6BC;
 
   --color-primary: #2DD4BF;
   --color-on-primary: #071316;

@@ -102,7 +102,7 @@
 
 <body class="bg-canvas text-ink min-h-screen flex flex-col selection:bg-brand-500/30">
 
-  <!-- Skip to Main Content Link -->
+  <!-- Skip Link -->
   <a
     href="#mainWorkspace"
     data-i18n="skip_to_main"
@@ -111,14 +111,14 @@
     الانتقال إلى المحتوى الرئيسي
   </a>
 
-  <!-- Top Navigation Header -->
-  <header class="sticky top-0 z-40 bg-canvas/95 backdrop-blur-md border-b border-hairline no-print">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
+  <!-- Calm Streamlined Header -->
+  <header class="sticky top-0 z-40 bg-canvas/90 backdrop-blur-md border-b border-hairline/80 no-print">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-2.5 space-y-2.5">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <!-- Brand Identity: Atlas Oasis Octagon Meridian SVG -->
+        <!-- Brand Mark (Clean, Non-Intimidating) -->
         <div class="flex items-center gap-3 min-w-0">
-          <div class="w-10 h-10 rounded-xl bg-surface border border-hairline flex items-center justify-center shrink-0" aria-hidden="true">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" class="w-7 h-7">
+          <div class="w-9 h-9 rounded-xl bg-surface border border-hairline flex items-center justify-center shrink-0" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="24" height="24">
               <polygon points="22,6 42,6 58,22 58,42 42,58 22,58 6,42 6,22" fill="none" stroke="var(--color-primary-solid)" stroke-width="3.5" stroke-linejoin="round" />
               <line x1="32" y1="10" x2="32" y2="54" stroke="var(--color-border-strong)" stroke-width="1.5" stroke-linecap="round" />
               <line x1="10" y1="32" x2="54" y2="32" stroke="var(--color-border-strong)" stroke-width="1.5" stroke-linecap="round" />
@@ -128,36 +128,26 @@
             </svg>
           </div>
           <div class="min-w-0">
-            <div class="flex items-center gap-2 flex-wrap">
-              <span class="font-display text-lg sm:text-xl font-bold tracking-tight text-ink">PureTech Wallet</span>
-              <span id="offlineStatusPill" class="px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-well text-subink border border-hairline inline-flex items-center gap-1.5">
-                <span id="networkStatusDot" class="w-2 h-2 rounded-full bg-brand-400" aria-hidden="true"></span>
+            <div class="flex items-center gap-2">
+              <span translate="no" class="font-display text-base sm:text-lg font-bold tracking-tight text-ink truncate">PureTech Wallet</span>
+              <span id="offlineStatusPill" class="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-medium rounded-full bg-well text-subink">
+                <span id="networkStatusDot" class="w-1.5 h-1.5 rounded-full bg-brand-400 shrink-0" aria-hidden="true"></span>
                 <span id="networkStatusText" data-i18n="badge_offline">100% محلي دون إنترنت</span>
               </span>
             </div>
-            <p class="text-xs text-subink truncate" data-i18n="tagline">أطلس الثروة للأفراد وصناع المحتوى والعمل الحر</p>
+            <p class="hidden md:block text-[11px] text-subink truncate" data-i18n="tagline">أطلس الثروة للأفراد وصناع المحتوى والعمل الحر</p>
           </div>
         </div>
 
-        <!-- Header Utility Controls -->
+        <!-- Compact Header Controls -->
         <div class="flex items-center gap-2 flex-wrap">
-          <!-- Primary Quick Log Action (Desktop & Tablet) -->
-          <button
-            type="button"
-            id="btnOpenQuickLog"
-            class="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 rounded-xl atlas-btn-accent text-xs font-bold transition-opacity"
-          >
-            <i class="fa-solid fa-plus" aria-hidden="true"></i>
-            <span data-i18n="quick_log_btn">إضافة سريعة</span>
-            <kbd class="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-mono rounded bg-canvas/20">N</kbd>
-          </button>
-
-          <!-- Base Currency Selector -->
-          <div class="flex items-center gap-1.5 bg-surface px-2.5 py-1.5 rounded-xl border border-hairline">
-            <label for="currencySelect" class="text-[11px] font-medium text-subink" data-i18n="label_currency">العملة</label>
+          <div class="flex items-center gap-1 bg-surface px-2.5 py-1.5 rounded-xl border border-hairline">
+            <label for="currencySelect" class="sr-only" data-i18n="label_currency">العملة</label>
             <select
               id="currencySelect"
-              class="bg-transparent text-ink text-xs font-bold cursor-pointer"
+              name="base_currency"
+              translate="no"
+              class="text-xs font-bold cursor-pointer py-0.5 px-1 rounded-md"
             >
               <option value="EGP">EGP (ج.م)</option>
               <option value="SAR">SAR (ر.س)</option>
@@ -174,51 +164,57 @@
             </select>
           </div>
 
-          <!-- Utility Buttons: Theme, Privacy, Quick Lock -->
-          <div class="flex items-center gap-1.5">
-            <button
-              type="button"
-              id="btnToggleTheme"
-              data-i18n-title="btn_theme_toggle"
-              aria-label="Toggle theme"
-              class="w-10 h-10 flex items-center justify-center bg-surface hover:bg-well border border-hairline rounded-xl transition-colors"
-            >
-              <i id="iconThemeToggle" class="fa-solid fa-sun text-sm text-copper" aria-hidden="true"></i>
-            </button>
+          <button
+            type="button"
+            id="btnToggleTheme"
+            data-i18n-title="btn_theme_toggle"
+            aria-label="Toggle theme"
+            class="w-9 h-9 flex items-center justify-center bg-surface hover:bg-well border border-hairline rounded-xl transition-colors"
+          >
+            <i id="iconThemeToggle" class="fa-solid fa-sun text-sm text-copper" aria-hidden="true"></i>
+          </button>
 
-            <button
-              type="button"
-              id="btnTogglePrivacy"
-              data-i18n-title="btn_privacy_hide"
-              aria-label="Toggle privacy mode"
-              class="w-10 h-10 flex items-center justify-center bg-surface hover:bg-well border border-hairline rounded-xl transition-colors"
-            >
-              <i id="iconPrivacyToggle" class="fa-solid fa-eye text-sm text-subink" aria-hidden="true"></i>
-            </button>
+          <button
+            type="button"
+            id="btnTogglePrivacy"
+            data-i18n-title="btn_privacy_hide"
+            aria-label="Toggle privacy mode"
+            class="w-9 h-9 flex items-center justify-center bg-surface hover:bg-well border border-hairline rounded-xl transition-colors"
+          >
+            <i id="iconPrivacyToggle" class="fa-solid fa-eye text-sm text-subink" aria-hidden="true"></i>
+          </button>
 
-            <button
-              type="button"
-              id="btnQuickLock"
-              data-i18n-title="btn_lock_now"
-              aria-label="Lock wallet"
-              class="hidden w-10 h-10 flex items-center justify-center bg-surface hover:bg-well border border-hairline rounded-xl transition-colors text-negative"
-            >
-              <i class="fa-solid fa-lock text-sm" aria-hidden="true"></i>
-            </button>
+          <button
+            type="button"
+            id="btnQuickLock"
+            data-i18n-title="btn_lock_now"
+            aria-label="Lock wallet"
+            class="hidden w-9 h-9 flex items-center justify-center bg-surface hover:bg-well border border-hairline rounded-xl transition-colors text-negative"
+          >
+            <i class="fa-solid fa-lock text-sm" aria-hidden="true"></i>
+          </button>
+
+          <div translate="no" class="flex items-center bg-surface rounded-xl p-0.5 border border-hairline" role="group" data-i18n-aria="aria_switch_lang" aria-label="Switch language">
+            <button type="button" data-lang="ar" class="lang-btn px-2 py-1 text-xs font-bold rounded-lg transition-colors">AR</button>
+            <button type="button" data-lang="en" class="lang-btn px-2 py-1 text-xs font-bold rounded-lg transition-colors">EN</button>
+            <button type="button" data-lang="es" class="lang-btn px-2 py-1 text-xs font-bold rounded-lg transition-colors">ES</button>
           </div>
 
-          <!-- Language Switcher -->
-          <div class="flex items-center bg-surface rounded-xl p-1 border border-hairline" role="group" data-i18n-aria="aria_switch_lang" aria-label="Switch language">
-            <button type="button" data-lang="ar" class="lang-btn px-2.5 py-1.5 text-xs font-bold rounded-lg transition-colors">AR</button>
-            <button type="button" data-lang="en" class="lang-btn px-2.5 py-1.5 text-xs font-bold rounded-lg transition-colors">EN</button>
-            <button type="button" data-lang="es" class="lang-btn px-2.5 py-1.5 text-xs font-bold rounded-lg transition-colors">ES</button>
-          </div>
+          <button
+            type="button"
+            id="btnOpenQuickLog"
+            class="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 rounded-xl atlas-btn-accent text-xs font-bold"
+          >
+            <i class="fa-solid fa-plus" aria-hidden="true"></i>
+            <span data-i18n="quick_log_btn">إضافة سريعة</span>
+            <kbd translate="no" class="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-mono rounded bg-canvas/20">N</kbd>
+          </button>
         </div>
       </div>
 
-      <!-- 5 Consolidated Workspace Tabs (Accessible WAI-ARIA Tablist) -->
+      <!-- Clean Segmented Workspace Navigation -->
       <nav
-        class="mt-3 pt-2.5 border-t border-hairline/70 flex items-center gap-2 overflow-x-auto no-scrollbar"
+        class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5"
         role="tablist"
         data-i18n-aria="nav_aria_label"
         aria-label="Main Workspaces"
@@ -230,7 +226,7 @@
           aria-controls="tab-overview"
           id="navBtnOverview"
           data-tab="tab-overview"
-          class="nav-tab active flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors border"
+          class="nav-tab active flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors border"
         >
           <i class="fa-solid fa-compass" aria-hidden="true"></i>
           <span data-i18n="nav_dashboard">مركز القيادة</span>
@@ -243,9 +239,9 @@
           aria-controls="tab-personal"
           id="navBtnPersonal"
           data-tab="tab-personal"
-          class="nav-tab flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors border"
+          class="nav-tab flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors border"
         >
-          <i class="fa-solid fa-scale-balanced" aria-hidden="true"></i>
+          <i class="fa-solid fa-wallet" aria-hidden="true"></i>
           <span data-i18n="nav_personal">الشخصي والديون</span>
         </button>
 
@@ -256,7 +252,7 @@
           aria-controls="tab-assets"
           id="navBtnAssets"
           data-tab="tab-assets"
-          class="nav-tab flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors border"
+          class="nav-tab flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors border"
         >
           <i class="fa-solid fa-coins" aria-hidden="true"></i>
           <span data-i18n="nav_assets">الأصول والأسعار</span>
@@ -269,9 +265,9 @@
           aria-controls="tab-studio"
           id="navBtnStudio"
           data-tab="tab-studio"
-          class="nav-tab flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors border"
+          class="nav-tab flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors border"
         >
-          <i class="fa-solid fa-clapperboard" aria-hidden="true"></i>
+          <i class="fa-solid fa-briefcase" aria-hidden="true"></i>
           <span data-i18n="nav_studio">الاستوديو والعمل الحر</span>
         </button>
 
@@ -282,9 +278,9 @@
           aria-controls="tab-settings"
           id="navBtnSettings"
           data-tab="tab-settings"
-          class="nav-tab flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors border"
+          class="nav-tab flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors border"
         >
-          <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+          <i class="fa-solid fa-sliders" aria-hidden="true"></i>
           <span data-i18n="nav_settings">الخزنة والإعدادات</span>
         </button>
       </nav>
@@ -292,87 +288,83 @@
   </header>
 
   <!-- Main Workspace Area -->
-  <main id="mainWorkspace" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 sm:pb-8 space-y-6">
+  <main id="mainWorkspace" class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 sm:pb-10 space-y-6">
 
-    <!-- Formal Print / PDF Statement Masthead (Visible only during @media print) -->
+    <!-- Formal Print / PDF Statement Masthead -->
     <div id="printStatementMasthead">
-      <div class="flex items-center gap-3">
+      <div class="flex items-center gap-3 min-w-0">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="38" height="38" aria-hidden="true">
           <polygon points="22,6 42,6 58,22 58,42 42,58 22,58 6,42 6,22" fill="none" stroke="#0F766E" stroke-width="4" />
           <polygon points="32,14 50,32 32,50 14,32" fill="#E6F0EE" stroke="#0F766E" stroke-width="2.5" />
-          <polygon points="32,23 41,32 32,41 23,32" fill="#C2410C" />
+          <polygon points="32,23 41,32 32,41 23,32" fill="#9A3412" />
         </svg>
-        <div>
-          <h1 class="font-display text-base font-bold text-[#0F2426]" data-i18n="print_statement_title">كشف المركز المالي والأصول — محفظة بيور تك (أطلس الثروة)</h1>
+        <div class="min-w-0">
+          <p class="font-display text-base font-bold text-[#0F2426]" data-i18n="print_statement_title">كشف المركز المالي والأصول — محفظة بيور تك (أطلس الثروة)</p>
           <p class="text-xs text-[#3F5356]">
             <span data-i18n="print_generated_at">تاريخ الإصدار:</span>
             <span id="printGeneratedAt" class="font-mono"></span>
           </p>
         </div>
       </div>
-      <div class="text-end font-mono text-xs text-[#0F2426]">
+      <div translate="no" class="text-end font-mono text-xs text-[#0F2426] shrink-0">
         <div>USD: <span id="printRateUsd">0</span> • EUR: <span id="printRateEur">0</span></div>
         <div>Gold 24K: <span id="printRateGold">0</span></div>
       </div>
     </div>
 
-    <!-- Demo Mode Persistent Notice (Hidden when using personal clean data) -->
+    <!-- Demo Mode Banner -->
     <div id="demoModeBanner" class="hidden atlas-card bg-warning-soft px-4 py-3 flex flex-wrap items-center justify-between gap-3 no-print">
-      <div class="flex items-center gap-3">
-        <span class="w-8 h-8 rounded-lg bg-well border border-hairline flex items-center justify-center text-warning shrink-0">
-          <i class="fa-solid fa-flask" aria-hidden="true"></i>
+      <div class="flex items-center gap-3 min-w-0">
+        <span class="w-8 h-8 rounded-lg bg-surface flex items-center justify-center text-warning shrink-0" aria-hidden="true">
+          <i class="fa-solid fa-flask"></i>
         </span>
-        <div>
+        <div class="min-w-0">
           <h2 class="text-xs font-bold text-ink" data-i18n="demo_banner_title">وضع البيانات التجريبية (Demo Mode)</h2>
-          <p class="text-xs text-subink" data-i18n="demo_banner_desc">تعرض المحفظة حالياً بيانات توضيحية افتراضية للتجربة فقط.</p>
+          <p class="text-xs text-subink truncate" data-i18n="demo_banner_desc">تعرض المحفظة حالياً بيانات توضيحية افتراضية للتجربة فقط.</p>
         </div>
       </div>
       <button
         type="button"
         id="btnExitDemoWipe"
-        class="px-3 py-1.5 rounded-lg bg-surface hover:bg-well border border-hairline text-xs font-bold text-ink transition-colors"
+        class="px-3.5 py-1.5 rounded-xl bg-surface hover:bg-well border border-hairline text-xs font-bold text-ink transition-colors shrink-0"
         data-i18n="btn_exit_demo_wipe"
       >
         تصفير والبدء ببياناتي
       </button>
     </div>
 
-    <!-- Persistent Global Context Bar (Visible across all data workspaces & viewports) -->
+    <!-- Lightweight Quiet Context Strip (Replaces heavy forex bar at top) -->
     <section
       id="globalContextBar"
       aria-label="Global ledger scope and reference market rates"
-      class="atlas-card px-4 py-3 flex flex-wrap items-center justify-between gap-3 no-print"
+      class="flex flex-wrap items-center justify-between gap-3 px-1 pb-2 border-b border-hairline/70 no-print"
     >
-      <!-- Period Filter Scope (Cross-Tab Transparent Control) -->
-      <div class="flex items-center gap-2.5 flex-wrap">
-        <div class="flex items-center gap-2">
-          <i class="fa-regular fa-calendar text-brand-400 text-xs" aria-hidden="true"></i>
-          <label for="cashflowPeriodSelect" class="text-xs font-bold text-subink" data-i18n="ctx_period_label">نطاق العرض:</label>
-          <select
-            id="cashflowPeriodSelect"
-            class="atlas-input px-3 py-1.5 text-xs font-bold cursor-pointer"
-          >
-            <option value="all" data-i18n="filter_all_time">جميع الفترات (الإجمالي)</option>
-          </select>
-        </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <i class="fa-regular fa-calendar text-brand-400 text-xs" aria-hidden="true"></i>
+        <label for="cashflowPeriodSelect" class="text-xs font-semibold text-subink" data-i18n="ctx_period_label">نطاق العرض:</label>
+        <select
+          id="cashflowPeriodSelect"
+          name="cashflow_period"
+          class="atlas-input px-3 py-1.5 text-xs font-bold cursor-pointer"
+        >
+          <option value="all" data-i18n="filter_all_time">جميع الفترات (الإجمالي)</option>
+        </select>
       </div>
 
-      <!-- Live FX & Gold Reference Summary (All Screen Sizes) -->
-      <div class="flex items-center gap-3 flex-wrap">
-        <div class="flex items-center gap-3 text-xs font-mono bg-well px-3 py-1.5 rounded-xl border border-hairline">
-          <span class="text-subink hidden lg:inline font-sans font-medium" data-i18n="label_live_rates">أسعار السوق اليوم:</span>
+      <div class="flex items-center gap-2 flex-wrap">
+        <div translate="no" class="flex items-center gap-2.5 text-xs font-mono text-subink bg-surface px-3 py-1.5 rounded-xl border border-hairline">
           <span class="flex items-center gap-1">
-            <span class="text-ocean font-bold">USD</span>
+            <span class="text-ocean font-semibold">USD</span>
             <span id="tickerUsd" class="text-ink font-bold num-tabular">0.00</span>
           </span>
-          <span class="text-hairline" aria-hidden="true">/</span>
+          <span class="text-hairline" aria-hidden="true">·</span>
           <span class="flex items-center gap-1">
-            <span class="text-brand-400 font-bold">EUR</span>
+            <span class="text-brand-400 font-semibold">EUR</span>
             <span id="tickerEur" class="text-ink font-bold num-tabular">0.00</span>
           </span>
-          <span class="text-hairline" aria-hidden="true">/</span>
+          <span class="text-hairline" aria-hidden="true">·</span>
           <span class="flex items-center gap-1">
-            <span class="text-copper font-bold">Au 24K</span>
+            <span class="text-copper font-semibold">Au</span>
             <span id="tickerGold" class="text-ink font-bold num-tabular">0</span>
           </span>
         </div>
@@ -380,7 +372,7 @@
         <button
           type="button"
           id="btnQuickSyncHeader"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-well hover:border-[var(--color-border-strong)] border border-hairline text-xs font-semibold text-brand-400 transition-colors"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface hover:bg-well border border-hairline text-xs font-semibold text-brand-400 transition-colors"
           data-i18n-title="btn_sync_now"
         >
           <i id="headerSyncIcon" class="fa-solid fa-rotate text-xs" aria-hidden="true"></i>
@@ -390,160 +382,174 @@
     </section>
 
     <!-- ================================================================
-         WORKSPACE 1: OVERVIEW COMMAND CENTER
+         WORKSPACE 1: OVERVIEW COMMAND CENTER (Calm Fintech Hero Anchor)
          ================================================================ -->
     <section id="tab-overview" role="tabpanel" aria-labelledby="navBtnOverview" class="tab-content space-y-6">
 
-      <!-- Clean Onboarding Launchpad (Visible only when wallet has zero records) -->
+      <!-- Clean Onboarding Launchpad (Visible only when empty) -->
       <div id="onboardingLaunchpad" class="hidden atlas-card p-6 sm:p-8 space-y-5 no-print">
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-5">
-          <div class="max-w-2xl space-y-2">
-            <h1 class="font-display text-xl sm:text-2xl font-bold text-ink" data-i18n="onboarding_title">مرحباً بك في محفظة بيور تك — أطلس الثروة</h1>
-            <p class="text-sm text-subink leading-relaxed" data-i18n="onboarding_desc">
-              بياناتك محلية بالكامل داخل جهازك بدون خوادم. ابدأ بتسجيل أول دخل أو أصل، أو استكشف التطبيق ببيانات نموذجية.
-            </p>
-          </div>
-          <div class="flex flex-wrap gap-2.5 shrink-0">
-            <button type="button" id="btnOnboardingIncome" class="px-4 py-2.5 rounded-xl atlas-btn-accent text-xs font-bold inline-flex items-center gap-2">
-              <i class="fa-solid fa-plus" aria-hidden="true"></i>
-              <span data-i18n="onboarding_cta_start">تسجيل أول معاملة</span>
-            </button>
-            <button type="button" id="btnOnboardingAsset" class="px-4 py-2.5 rounded-xl atlas-btn-copper text-xs font-bold inline-flex items-center gap-2">
-              <i class="fa-solid fa-coins" aria-hidden="true"></i>
-              <span data-i18n="onboarding_cta_asset">تسجيل أول أصل أو ذهب</span>
-            </button>
-            <button type="button" id="btnOnboardingDemo" class="px-4 py-2.5 rounded-xl bg-well hover:border-[var(--color-border-strong)] border border-hairline text-xs font-bold text-ink inline-flex items-center gap-2 transition-colors">
-              <i class="fa-solid fa-wand-magic-sparkles text-brand-400" aria-hidden="true"></i>
-              <span data-i18n="onboarding_cta_demo">تحميل بيانات توضيحية</span>
-            </button>
-            <button type="button" id="btnOnboardingRestore" class="px-4 py-2.5 rounded-xl bg-surface hover:bg-well border border-hairline text-xs font-bold text-subink inline-flex items-center gap-2 transition-colors">
-              <i class="fa-solid fa-upload" aria-hidden="true"></i>
-              <span data-i18n="onboarding_cta_restore">استعادة نسخة احتياطية</span>
-            </button>
-          </div>
+        <div class="max-w-2xl space-y-2">
+          <h2 class="font-display text-xl sm:text-2xl font-bold text-ink" data-i18n="onboarding_title">مرحباً بك في محفظة بيور تك — أطلس الثروة</h2>
+          <p class="text-sm text-subink leading-relaxed" data-i18n="onboarding_desc">
+            بياناتك محلية بالكامل داخل جهازك بدون خوادم. ابدأ بتسجيل أول دخل أو أصل، أو استكشف التطبيق ببيانات نموذجية.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2.5">
+          <button type="button" id="btnOnboardingIncome" class="px-4 py-2.5 rounded-xl atlas-btn-accent text-xs font-bold inline-flex items-center gap-2">
+            <i class="fa-solid fa-plus" aria-hidden="true"></i>
+            <span data-i18n="onboarding_cta_start">تسجيل أول معاملة</span>
+          </button>
+          <button type="button" id="btnOnboardingAsset" class="px-4 py-2.5 rounded-xl atlas-btn-copper text-xs font-bold inline-flex items-center gap-2">
+            <i class="fa-solid fa-coins" aria-hidden="true"></i>
+            <span data-i18n="onboarding_cta_asset">تسجيل أول أصل أو ذهب</span>
+          </button>
+          <button type="button" id="btnOnboardingDemo" class="px-4 py-2.5 rounded-xl bg-well hover:border-[var(--color-border-strong)] border border-hairline text-xs font-bold text-ink inline-flex items-center gap-2 transition-colors">
+            <i class="fa-solid fa-wand-magic-sparkles text-brand-400" aria-hidden="true"></i>
+            <span data-i18n="onboarding_cta_demo">تحميل بيانات توضيحية</span>
+          </button>
+          <button type="button" id="btnOnboardingRestore" class="px-4 py-2.5 rounded-xl bg-surface hover:bg-well border border-hairline text-xs font-bold text-subink inline-flex items-center gap-2 transition-colors">
+            <i class="fa-solid fa-upload" aria-hidden="true"></i>
+            <span data-i18n="onboarding_cta_restore">استعادة نسخة احتياطية</span>
+          </button>
         </div>
       </div>
 
-      <!-- Smart Online Profits Toggle Bar -->
-      <div class="atlas-card px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div class="flex items-start sm:items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-well border border-hairline flex items-center justify-center text-brand-400 shrink-0" aria-hidden="true">
-            <i class="fa-solid fa-layer-group text-base"></i>
+      <!-- Unified Calm Sovereign Wealth Hero Banner (Replaces 4 fragmented stacked cards) -->
+      <div class="atlas-hero p-6 sm:p-8 space-y-6">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div class="min-w-0 space-y-2">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="text-xs font-semibold text-subink" data-i18n="kpi_net_worth">صافي الثروة الكلية</h1>
+              <span id="kpiNetWorthDebtBadge" class="text-xs font-mono font-bold text-negative blur-sensitive"></span>
+            </div>
+            <p id="kpiNetWorth" class="font-mono text-3xl sm:text-5xl font-bold text-ink tracking-tight blur-sensitive num-tabular">0.00</p>
+            <p class="text-xs text-subink" data-i18n="kpi_net_worth_sub">السيولة النقدية + قيمة الأصول + صافي الديون</p>
           </div>
-          <div>
-            <h2 class="text-sm font-bold text-ink" data-i18n="smart_toggle_title">دمج أرباح العمل أونلاين بالسيولة</h2>
-            <p class="text-xs text-subink" data-i18n="smart_toggle_desc">إدراج صافي أرباح صناعة المحتوى والعمل الحر تلقائياً ضمن السيولة النقدية وصافي الثروة.</p>
+
+          <!-- Instant Human-Friendly Primary Actions (Never get lost) -->
+          <div class="flex flex-wrap items-center gap-2.5 shrink-0 no-print">
+            <button
+              type="button"
+              data-quick-action="income"
+              class="px-4 py-2.5 rounded-xl atlas-btn-accent text-xs font-bold inline-flex items-center gap-2"
+            >
+              <i class="fa-solid fa-arrow-trend-up" aria-hidden="true"></i>
+              <span data-i18n="btn_add_income">إضافة مصدر دخل</span>
+            </button>
+            <button
+              type="button"
+              data-quick-action="expense"
+              class="px-4 py-2.5 rounded-xl bg-negative-soft hover:bg-[rgb(var(--rgb-negative)/0.2)] text-negative border text-xs font-bold inline-flex items-center gap-2 transition-colors"
+            >
+              <i class="fa-solid fa-minus" aria-hidden="true"></i>
+              <span data-i18n="btn_add_obligation">إضافة التزام مالي</span>
+            </button>
+            <button
+              type="button"
+              data-quick-action="asset"
+              class="px-4 py-2.5 rounded-xl atlas-btn-copper text-xs font-bold inline-flex items-center gap-2"
+            >
+              <i class="fa-solid fa-gem" aria-hidden="true"></i>
+              <span data-i18n="btn_add_asset">تسجيل أصل جديد</span>
+            </button>
           </div>
         </div>
-        <label class="relative inline-flex items-center cursor-pointer shrink-0 select-none self-start sm:self-center gap-3">
-          <input type="checkbox" id="includeOnlineToggle" class="sr-only peer" checked />
-          <div class="w-12 h-6 bg-well border border-hairline rounded-full peer peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--color-ring)] peer-checked:bg-brand-600 relative transition-colors">
-            <span class="absolute top-0.5 start-0.5 w-4 h-4 rounded-full bg-white transition-transform peer-checked:translate-x-6 rtl:peer-checked:-translate-x-6"></span>
+
+        <!-- Unified Three Pillars Balance Strip (No noisy inner sub-cards) -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 pt-5 border-t border-hairline/80 divide-y sm:divide-y-0 sm:divide-x rtl:sm:divide-x-reverse divide-hairline/70 gap-4 sm:gap-0">
+          <div class="sm:pe-6 pt-2 sm:pt-0 min-w-0">
+            <div class="flex items-center gap-2 text-xs font-medium text-subink">
+              <i class="fa-solid fa-money-bill-wave text-positive" aria-hidden="true"></i>
+              <span data-i18n="kpi_liquidity">السيولة النقدية المتبقية</span>
+            </div>
+            <p id="kpiLiquidity" class="font-mono text-xl sm:text-2xl font-bold text-positive mt-1.5 blur-sensitive num-tabular">0.00</p>
+            <span class="text-[11px] text-subink mt-1 block truncate" data-i18n="kpi_liquidity_sub">المصادر - الالتزامات الشهرية</span>
           </div>
-          <span class="text-xs font-bold text-brand-400" data-i18n="smart_toggle_status">مدمجة بالسيولة</span>
-        </label>
+
+          <div class="sm:px-6 pt-4 sm:pt-0 min-w-0">
+            <div class="flex items-center gap-2 text-xs font-medium text-subink">
+              <i class="fa-solid fa-coins text-copper" aria-hidden="true"></i>
+              <span data-i18n="kpi_assets">إجمالي قيمة الأصول اليوم</span>
+            </div>
+            <p id="kpiAssetsValue" class="font-mono text-xl sm:text-2xl font-bold text-copper mt-1.5 blur-sensitive num-tabular">0.00</p>
+            <span class="text-[11px] text-subink mt-1 block truncate" data-i18n="kpi_assets_sub">مقيّمة بأسعار الصرف والذهب اليوم</span>
+          </div>
+
+          <div class="sm:ps-6 pt-4 sm:pt-0 min-w-0">
+            <div class="flex items-center gap-2 text-xs font-medium text-subink">
+              <i class="fa-solid fa-laptop-code text-ocean" aria-hidden="true"></i>
+              <span data-i18n="kpi_online_work">صافي أرباح العمل أونلاين</span>
+            </div>
+            <div class="flex items-baseline gap-2 flex-wrap mt-1.5">
+              <p id="kpiOnlineEarnings" class="font-mono text-xl sm:text-2xl font-bold text-ocean blur-sensitive num-tabular">0.00</p>
+              <span id="kpiOnlineMoM" class="text-[11px] font-mono blur-sensitive"></span>
+            </div>
+            <span class="text-[11px] text-subink mt-1 block truncate" data-i18n="kpi_online_work_sub">أرباح صناع المحتوى + العمل الحر</span>
+          </div>
+        </div>
+
+        <!-- Subtle Inline Online-Integration Switch & Health Summary Footer -->
+        <div class="pt-4 border-t border-hairline/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-2 text-xs text-subink min-w-0">
+            <i class="fa-solid fa-layer-group text-brand-400 shrink-0" aria-hidden="true"></i>
+            <span class="font-medium text-ink" data-i18n="smart_toggle_title">دمج أرباح العمل أونلاين بالسيولة</span>
+            <span class="hidden md:inline text-subink truncate" data-i18n="smart_toggle_desc">— إدراج صافي أرباح صناعة المحتوى والعمل الحر تلقائياً</span>
+          </div>
+
+          <label class="inline-flex items-center cursor-pointer shrink-0 select-none gap-2.5">
+            <input type="checkbox" id="includeOnlineToggle" name="include_online" class="sr-only peer" checked />
+            <div class="w-11 h-6 bg-well border border-hairline rounded-full peer peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--color-ring)] peer-checked:bg-brand-600 relative transition-colors">
+              <span class="absolute top-0.5 start-0.5 w-4 h-4 rounded-full bg-white transition-transform peer-checked:translate-x-5 rtl:peer-checked:-translate-x-5"></span>
+            </div>
+            <span class="text-xs font-bold text-brand-400" data-i18n="smart_toggle_status">مدمجة بالسيولة</span>
+          </label>
+        </div>
       </div>
 
-      <!-- Bento Wealth Architecture: Primary Hero + Supporting Pillar Figures -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <!-- Net Worth Anchor Card (6 columns) -->
-        <div class="lg:col-span-6 atlas-card p-6 flex flex-col justify-between gap-4">
-          <div class="flex items-start justify-between gap-3">
-            <div>
-              <h2 class="text-xs font-bold uppercase tracking-wider text-subink" data-i18n="kpi_net_worth">صافي الثروة الكلية</h2>
-              <p id="kpiNetWorth" class="font-mono text-3xl sm:text-4xl font-bold text-ink mt-2 blur-sensitive num-tabular">0.00</p>
-            </div>
-            <div class="w-11 h-11 rounded-xl bg-well border border-hairline flex items-center justify-center text-brand-400 shrink-0" aria-hidden="true">
-              <i class="fa-solid fa-crown text-lg"></i>
-            </div>
-          </div>
-          <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-hairline text-xs">
-            <span class="text-subink" data-i18n="kpi_net_worth_sub">السيولة النقدية + قيمة الأصول + صافي الديون</span>
-            <span id="kpiNetWorthDebtBadge" class="font-mono font-bold text-negative blur-sensitive"></span>
-          </div>
-        </div>
-
-        <!-- Secondary Metric Column (6 columns split into 3 clean cells) -->
-        <div class="lg:col-span-6 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3 gap-4">
-          <!-- Liquid Cash -->
-          <div class="atlas-card atlas-card-interactive p-5 flex flex-col justify-between">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-semibold text-subink" data-i18n="kpi_liquidity">السيولة النقدية المتبقية</span>
-              <i class="fa-solid fa-money-bill-wave text-positive text-sm" aria-hidden="true"></i>
-            </div>
-            <p id="kpiLiquidity" class="font-mono text-xl font-bold text-positive mt-3 blur-sensitive num-tabular">0.00</p>
-            <span class="text-[11px] text-subink mt-2 block" data-i18n="kpi_liquidity_sub">المصادر - الالتزامات الشهرية</span>
-          </div>
-
-          <!-- Owned Assets -->
-          <div class="atlas-card atlas-card-interactive p-5 flex flex-col justify-between">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-semibold text-subink" data-i18n="kpi_assets">إجمالي قيمة الأصول اليوم</span>
-              <i class="fa-solid fa-coins text-copper text-sm" aria-hidden="true"></i>
-            </div>
-            <p id="kpiAssetsValue" class="font-mono text-xl font-bold text-copper mt-3 blur-sensitive num-tabular">0.00</p>
-            <span class="text-[11px] text-subink mt-2 block" data-i18n="kpi_assets_sub">مقيّمة بأسعار الصرف والذهب اليوم</span>
-          </div>
-
-          <!-- Online Work -->
-          <div class="atlas-card atlas-card-interactive p-5 flex flex-col justify-between">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-semibold text-subink" data-i18n="kpi_online_work">صافي أرباح العمل أونلاين</span>
-              <i class="fa-solid fa-laptop-code text-ocean text-sm" aria-hidden="true"></i>
-            </div>
-            <div class="mt-3">
-              <p id="kpiOnlineEarnings" class="font-mono text-xl font-bold text-ocean blur-sensitive num-tabular">0.00</p>
-              <span id="kpiOnlineMoM" class="text-[11px] font-mono block mt-0.5 blur-sensitive"></span>
-            </div>
-            <span class="text-[11px] text-subink mt-2 block" data-i18n="kpi_online_work_sub">أرباح صناع المحتوى + العمل الحر</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Financial Health Intelligence Indicators (Savings Rate & Emergency Runway) -->
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div class="atlas-card p-5 flex items-center justify-between gap-3">
-          <div>
+      <!-- Calm Financial Health Row -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div class="atlas-card p-6 flex items-center justify-between gap-4">
+          <div class="min-w-0">
             <span class="text-xs font-medium text-subink block" data-i18n="kpi_savings_rate">معدل الادخار الشهري</span>
-            <p id="kpiSavingsRate" class="font-mono text-2xl font-bold text-ink mt-1 blur-sensitive num-tabular">0.0%</p>
+            <p id="kpiSavingsRate" class="font-mono text-2xl sm:text-3xl font-bold text-ink mt-1.5 blur-sensitive num-tabular">0.0%</p>
           </div>
-          <span id="kpiSavingsBadge" class="px-3 py-1 rounded-full text-xs font-bold bg-well text-subink border border-hairline">--</span>
+          <span id="kpiSavingsBadge" class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-well text-subink border border-hairline shrink-0">--</span>
         </div>
 
-        <div class="atlas-card p-5 flex items-center justify-between gap-3">
-          <div>
+        <div class="atlas-card p-6 flex items-center justify-between gap-4">
+          <div class="min-w-0">
             <span class="text-xs font-medium text-subink block" data-i18n="kpi_emergency_runway">مدرج الأمان والطوارئ</span>
-            <p id="kpiEmergencyRunway" class="font-mono text-lg sm:text-xl font-bold text-ink mt-1 blur-sensitive">--</p>
+            <p id="kpiEmergencyRunway" class="font-mono text-lg sm:text-2xl font-bold text-ink mt-1.5 blur-sensitive truncate">--</p>
           </div>
-          <span id="kpiRunwayBadge" class="px-3 py-1 rounded-full text-xs font-bold bg-well text-subink border border-hairline shrink-0">--</span>
+          <span id="kpiRunwayBadge" class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-well text-subink border border-hairline shrink-0">--</span>
         </div>
       </div>
 
-      <!-- Charts Row: Wealth Allocation & Tri-Pillar Comparison -->
+      <!-- Clean Generous Charts Row -->
       <div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
-        <div class="lg:col-span-2 atlas-card p-5 flex flex-col">
-          <h3 class="font-display text-sm font-bold text-ink mb-4 flex items-center gap-2">
+        <div class="lg:col-span-2 atlas-card p-6 flex flex-col">
+          <h2 class="font-display text-sm font-bold text-ink mb-5 flex items-center gap-2">
             <i class="fa-solid fa-chart-pie text-brand-400" aria-hidden="true"></i>
             <span data-i18n="chart_wealth_title">توزيع الثروة والأصول</span>
-          </h3>
+          </h2>
           <div class="relative flex-1 min-h-[240px] flex items-center justify-center">
             <canvas id="wealthDoughnutChart"></canvas>
           </div>
-          <div id="doughnutLegend" class="mt-4 grid grid-cols-2 gap-2 text-xs"></div>
+          <div id="doughnutLegend" class="mt-5 grid grid-cols-2 gap-2.5 text-xs"></div>
         </div>
 
-        <div class="lg:col-span-3 atlas-card p-5 flex flex-col">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <h3 class="font-display text-sm font-bold text-ink flex items-center gap-2">
+        <div class="lg:col-span-3 atlas-card p-6 flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
+            <h2 class="font-display text-sm font-bold text-ink flex items-center gap-2">
               <i class="fa-solid fa-chart-column text-copper" aria-hidden="true"></i>
               <span data-i18n="chart_pillars_title">الدخل مقابل المصروفات عبر الركائز</span>
-            </h3>
+            </h2>
             <span class="text-xs text-subink" data-i18n="chart_pillars_sub">الشخصية • صناع المحتوى • العمل الحر</span>
           </div>
           <div class="relative flex-1 min-h-[250px]">
             <canvas id="pillarsBarChart"></canvas>
           </div>
-          <div class="mt-4 pt-3 border-t border-hairline flex flex-wrap justify-between gap-3 text-xs text-subink">
+          <div class="mt-5 pt-4 border-t border-hairline/80 flex flex-wrap justify-between gap-3 text-xs text-subink">
             <span>
               <span data-i18n="label_total_inflow">إجمالي التدفقات الواردة:</span>
               <strong id="barInflowTotal" class="text-positive font-mono blur-sensitive num-tabular">0</strong>
@@ -557,12 +563,12 @@
       </div>
 
       <!-- Historical Trends Chart -->
-      <div class="atlas-card p-5">
-        <div class="flex items-center justify-between gap-2 mb-4">
-          <h3 class="font-display text-sm font-bold text-ink flex items-center gap-2">
+      <div class="atlas-card p-6">
+        <div class="flex items-center justify-between gap-2 mb-5">
+          <h2 class="font-display text-sm font-bold text-ink flex items-center gap-2">
             <i class="fa-solid fa-chart-line text-copper" aria-hidden="true"></i>
             <span data-i18n="chart_trends_title">المسار التاريخي للتدفقات الشهرية</span>
-          </h3>
+          </h2>
           <span class="text-xs text-subink font-medium" data-i18n="chart_trends_sub">آخر 6 أشهر</span>
         </div>
         <div class="relative h-[260px]">
@@ -574,52 +580,52 @@
     <!-- ================================================================
          WORKSPACE 2: PERSONAL CASHFLOW, BUDGET, DEBTS & SAVINGS GOALS
          ================================================================ -->
-    <section id="tab-personal" role="tabpanel" aria-labelledby="navBtnPersonal" class="tab-content hidden space-y-6">
+    <section id="tab-personal" role="tabpanel" aria-labelledby="navBtnPersonal" class="tab-content hidden space-y-7">
 
-      <!-- Live Personal Cashflow Equation + Budget & Recurring Controls -->
-      <div class="atlas-card p-5 space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <h2 class="font-display text-base font-bold text-ink flex items-center gap-2">
-            <i class="fa-solid fa-scale-balanced text-brand-400" aria-hidden="true"></i>
-            <span data-i18n="equation_banner_title">معادلة السيولة النقدية الشخصية المباشرة</span>
-          </h2>
-          <div class="flex flex-wrap items-center gap-2 no-print">
-            <button
-              type="button"
-              id="btnCloneRecurring"
-              class="px-3 py-1.5 rounded-xl bg-well hover:border-[var(--color-border-strong)] border border-hairline text-xs font-semibold text-copper inline-flex items-center gap-1.5 transition-colors"
-            >
-              <i class="fa-solid fa-copy" aria-hidden="true"></i>
-              <span data-i18n="btn_clone_recurring">تكرار التزامات الشهر السابق</span>
-            </button>
-          </div>
+      <!-- Guided Quick Action Strip for Personal & Debts -->
+      <div class="flex flex-wrap items-center justify-between gap-3 no-print">
+        <h2 class="font-display text-base sm:text-lg font-bold text-ink flex items-center gap-2">
+          <i class="fa-solid fa-wallet text-brand-400" aria-hidden="true"></i>
+          <span data-i18n="equation_banner_title">معادلة السيولة النقدية الشخصية المباشرة</span>
+        </h2>
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            id="btnCloneRecurring"
+            class="px-3.5 py-2 rounded-xl bg-surface hover:bg-well border border-hairline text-xs font-semibold text-copper inline-flex items-center gap-1.5 transition-colors"
+          >
+            <i class="fa-solid fa-copy" aria-hidden="true"></i>
+            <span data-i18n="btn_clone_recurring">تكرار التزامات الشهر السابق</span>
+          </button>
         </div>
+      </div>
 
-        <!-- 4-Part Equation Strip -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-center">
-          <div class="atlas-well p-3.5">
+      <!-- Live Personal Cashflow Equation + Monthly Budget Cap -->
+      <div class="atlas-card p-6 space-y-5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-center">
+          <div class="atlas-well p-4">
             <span class="text-xs text-subink block" data-i18n="eq_total_income">إجمالي المداخيل والمصادر</span>
-            <strong id="eqTotalIncome" class="font-mono text-lg font-bold text-positive block mt-1 blur-sensitive num-tabular">0</strong>
-            <span id="eqIncomeMoM" class="text-[11px] font-mono block mt-0.5 blur-sensitive"></span>
+            <strong id="eqTotalIncome" class="font-mono text-xl font-bold text-positive block mt-1.5 blur-sensitive num-tabular">0</strong>
+            <span id="eqIncomeMoM" class="text-[11px] font-mono block mt-1 blur-sensitive"></span>
           </div>
-          <div class="atlas-well p-3.5">
+          <div class="atlas-well p-4">
             <span class="text-xs text-subink block" data-i18n="eq_total_obligations">إجمالي الالتزامات الشهرية</span>
-            <strong id="eqTotalObligations" class="font-mono text-lg font-bold text-negative block mt-1 blur-sensitive num-tabular">0</strong>
-            <span id="eqObligationsMoM" class="text-[11px] font-mono block mt-0.5 blur-sensitive"></span>
+            <strong id="eqTotalObligations" class="font-mono text-xl font-bold text-negative block mt-1.5 blur-sensitive num-tabular">0</strong>
+            <span id="eqObligationsMoM" class="text-[11px] font-mono block mt-1 blur-sensitive"></span>
           </div>
-          <div class="atlas-well p-3.5 border-brand-500/40">
+          <div class="atlas-well p-4 border-brand-500/35">
             <span class="text-xs text-subink block" data-i18n="eq_net_liquid">صافي الفائض النقدي المتبقي</span>
-            <strong id="eqNetBalance" class="font-mono text-lg font-bold text-brand-400 block mt-1 blur-sensitive num-tabular">0</strong>
+            <strong id="eqNetBalance" class="font-mono text-xl font-bold text-brand-400 block mt-1.5 blur-sensitive num-tabular">0</strong>
           </div>
-          <div class="atlas-well p-3.5">
+          <div class="atlas-well p-4">
             <span class="text-xs text-subink block" data-i18n="eq_savings_rate">معدل الفائض والادخار</span>
-            <strong id="eqSavingsRate" class="font-mono text-lg font-bold text-ink block mt-1 blur-sensitive num-tabular">0%</strong>
+            <strong id="eqSavingsRate" class="font-mono text-xl font-bold text-ink block mt-1.5 blur-sensitive num-tabular">0%</strong>
           </div>
         </div>
 
-        <!-- Monthly Spending Budget Cap (Strictly scoped to Target Month!) -->
-        <div class="pt-3 border-t border-hairline">
-          <div class="flex flex-wrap items-center justify-between gap-2 text-xs mb-2">
+        <!-- Monthly Spending Budget Cap -->
+        <div class="pt-4 border-t border-hairline/80">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs mb-2.5">
             <div class="flex items-center gap-2 flex-wrap">
               <i class="fa-solid fa-gauge-high text-brand-400" aria-hidden="true"></i>
               <span class="font-bold text-ink" data-i18n="budget_title">سقف الميزانية التقديرية للشهر</span>
@@ -631,7 +637,7 @@
               <button type="button" id="btnSetBudget" class="text-brand-400 hover:underline font-bold" data-i18n="btn_set_budget">تحديد الميزانية</button>
             </div>
           </div>
-          <div class="w-full bg-well h-2.5 rounded-full overflow-hidden border border-hairline">
+          <div class="w-full bg-well h-2.5 rounded-full overflow-hidden">
             <div id="budgetProgressBar" class="h-full bg-brand-500 transition-[width] duration-300 rounded-full" style="width: 0%"></div>
           </div>
         </div>
@@ -639,15 +645,14 @@
 
       <!-- Incomes vs Obligations Dual Columns -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <!-- Incomes Column -->
         <div class="atlas-card overflow-hidden flex flex-col">
-          <div class="p-5 border-b border-hairline flex items-center justify-between gap-3">
-            <div>
+          <div class="p-5 sm:p-6 border-b border-hairline/80 flex items-center justify-between gap-3">
+            <div class="min-w-0">
               <h3 class="font-display text-sm font-bold text-ink flex items-center gap-2">
                 <i class="fa-solid fa-arrow-trend-up text-positive" aria-hidden="true"></i>
                 <span data-i18n="panel_income_title">المصادر والمداخيل المالية</span>
               </h3>
-              <p class="text-xs text-subink mt-0.5" data-i18n="panel_income_sub">الرواتب، المكافآت، التجارة، عوائد الاستثمار</p>
+              <p class="text-xs text-subink mt-0.5 truncate" data-i18n="panel_income_sub">الرواتب، المكافآت، التجارة، عوائد الاستثمار</p>
             </div>
             <button
               type="button"
@@ -658,32 +663,33 @@
               <span data-i18n="btn_add_income">إضافة مصدر دخل</span>
             </button>
           </div>
-          <div class="p-3 border-b border-hairline">
+          <div class="p-4 pb-2">
             <div class="relative">
-              <i class="fa-solid fa-magnifying-glass text-subink text-xs absolute top-1/2 -translate-y-1/2 start-3" aria-hidden="true"></i>
+              <i class="fa-solid fa-magnifying-glass text-subink text-xs absolute top-1/2 -translate-y-1/2 start-3.5" aria-hidden="true"></i>
               <input
                 type="text"
                 id="searchIncomesInput"
+                name="search_incomes"
+                autocomplete="off"
                 data-i18n-placeholder="search_placeholder"
                 aria-label="Search incomes"
-                class="w-full atlas-input ps-8 pe-3 py-2 text-xs"
+                class="w-full atlas-input ps-9 pe-3.5 py-2 text-xs"
                 placeholder="بحث سريع بالاسم أو التصنيف…"
               />
             </div>
           </div>
-          <div id="incomesList" class="p-4 space-y-2.5 flex-1"></div>
-          <div id="incomesPagination" class="px-4 py-3 border-t border-hairline flex flex-wrap items-center justify-between gap-2 empty:hidden"></div>
+          <div id="incomesList" class="p-4 pt-2 space-y-2.5 flex-1"></div>
+          <div id="incomesPagination" class="px-5 py-3 border-t border-hairline/80 flex flex-wrap items-center justify-between gap-2 empty:hidden"></div>
         </div>
 
-        <!-- Obligations Column -->
         <div class="atlas-card overflow-hidden flex flex-col">
-          <div class="p-5 border-b border-hairline flex items-center justify-between gap-3">
-            <div>
+          <div class="p-5 sm:p-6 border-b border-hairline/80 flex items-center justify-between gap-3">
+            <div class="min-w-0">
               <h3 class="font-display text-sm font-bold text-ink flex items-center gap-2">
                 <i class="fa-solid fa-file-invoice-dollar text-negative" aria-hidden="true"></i>
                 <span data-i18n="panel_expense_title">الالتزامات والمصروفات الشهرية</span>
               </h3>
-              <p class="text-xs text-subink mt-0.5" data-i18n="panel_expense_sub">السكن، الفواتير، الأقساط، البقالة، العائلة</p>
+              <p class="text-xs text-subink mt-0.5 truncate" data-i18n="panel_expense_sub">السكن، الفواتير، الأقساط، البقالة، العائلة</p>
             </div>
             <button
               type="button"
@@ -694,34 +700,36 @@
               <span data-i18n="btn_add_obligation">إضافة التزام مالي</span>
             </button>
           </div>
-          <div class="p-3 border-b border-hairline">
+          <div class="p-4 pb-2">
             <div class="relative">
-              <i class="fa-solid fa-magnifying-glass text-subink text-xs absolute top-1/2 -translate-y-1/2 start-3" aria-hidden="true"></i>
+              <i class="fa-solid fa-magnifying-glass text-subink text-xs absolute top-1/2 -translate-y-1/2 start-3.5" aria-hidden="true"></i>
               <input
                 type="text"
                 id="searchObligationsInput"
+                name="search_obligations"
+                autocomplete="off"
                 data-i18n-placeholder="search_placeholder"
                 aria-label="Search obligations"
-                class="w-full atlas-input ps-8 pe-3 py-2 text-xs"
+                class="w-full atlas-input ps-9 pe-3.5 py-2 text-xs"
                 placeholder="بحث سريع بالاسم أو التصنيف…"
               />
             </div>
           </div>
-          <div id="obligationsList" class="p-4 space-y-2.5 flex-1"></div>
-          <div id="obligationsPagination" class="px-4 py-3 border-t border-hairline flex flex-wrap items-center justify-between gap-2 empty:hidden"></div>
+          <div id="obligationsList" class="p-4 pt-2 space-y-2.5 flex-1"></div>
+          <div id="obligationsPagination" class="px-5 py-3 border-t border-hairline/80 flex flex-wrap items-center justify-between gap-2 empty:hidden"></div>
         </div>
       </div>
 
-      <!-- Collapsible Custom Personal Categories Manager (Reduces Visual Clutter) -->
-      <details class="atlas-card p-4 no-print group">
-        <summary class="cursor-pointer list-none flex items-center justify-between text-xs font-bold text-ink select-none py-1">
+      <!-- Collapsible Custom Personal Categories -->
+      <details class="atlas-card p-5 no-print group">
+        <summary class="cursor-pointer list-none flex items-center justify-between text-xs font-bold text-ink select-none py-0.5">
           <span class="flex items-center gap-2">
             <i class="fa-solid fa-tags text-brand-400" aria-hidden="true"></i>
             <span data-i18n="btn_manage_categories">إدارة التصنيفات المخصصة</span>
           </span>
           <i class="fa-solid fa-chevron-down text-subink transition-transform group-open:rotate-180" aria-hidden="true"></i>
         </summary>
-        <div class="mt-4 pt-4 border-t border-hairline grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="mt-4 pt-4 border-t border-hairline/80 grid grid-cols-1 md:grid-cols-2 gap-6">
           <div>
             <h4 class="text-xs font-bold text-ink mb-3 flex items-center gap-2">
               <i class="fa-solid fa-tag text-positive" aria-hidden="true"></i>
@@ -732,12 +740,14 @@
               <input
                 type="text"
                 id="newPersonalIncomeCatDirectInput"
+                name="new_personal_income_cat"
+                autocomplete="off"
                 data-i18n-placeholder="placeholder_new_cat"
                 aria-label="New personal income category"
                 class="flex-1 atlas-input px-3 py-2 text-xs"
                 placeholder="اسم تصنيف جديد…"
               />
-              <button type="button" id="btnAddPersonalIncomeCatDirect" class="px-3.5 py-2 rounded-xl atlas-btn-primary text-xs font-bold">
+              <button type="button" id="btnAddPersonalIncomeCatDirect" aria-label="Add personal income category" class="px-3.5 py-2 rounded-xl atlas-btn-primary text-xs font-bold">
                 <i class="fa-solid fa-plus" aria-hidden="true"></i>
               </button>
             </div>
@@ -752,12 +762,14 @@
               <input
                 type="text"
                 id="newPersonalExpenseCatDirectInput"
+                name="new_personal_expense_cat"
+                autocomplete="off"
                 data-i18n-placeholder="placeholder_new_cat"
                 aria-label="New personal expense category"
                 class="flex-1 atlas-input px-3 py-2 text-xs"
                 placeholder="اسم تصنيف جديد…"
               />
-              <button type="button" id="btnAddPersonalExpenseCatDirect" class="px-3.5 py-2 rounded-xl bg-negative-soft text-negative border text-xs font-bold">
+              <button type="button" id="btnAddPersonalExpenseCatDirect" aria-label="Add personal expense category" class="px-3.5 py-2 rounded-xl bg-negative-soft text-negative border text-xs font-bold">
                 <i class="fa-solid fa-plus" aria-hidden="true"></i>
               </button>
             </div>
@@ -765,10 +777,10 @@
         </div>
       </details>
 
-      <!-- Long-Term Debts & Installments Section (Consolidated into Personal & Debts Workspace) -->
-      <div class="atlas-card p-5 space-y-4">
+      <!-- Long-Term Debts & Installments Section -->
+      <div class="atlas-card p-6 space-y-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
+          <div class="min-w-0">
             <h3 class="font-display text-base font-bold text-ink flex items-center gap-2">
               <i class="fa-solid fa-hand-holding-dollar text-copper" aria-hidden="true"></i>
               <span data-i18n="debts_title">سجل الديون والأقساط طويلة الأجل</span>
@@ -778,23 +790,23 @@
           <button
             type="button"
             id="btnOpenAddDebt"
-            class="px-3.5 py-2 rounded-xl atlas-btn-copper text-xs font-bold inline-flex items-center gap-1.5"
+            class="px-4 py-2 rounded-xl atlas-btn-copper text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
           >
             <i class="fa-solid fa-plus" aria-hidden="true"></i>
             <span data-i18n="btn_add_debt">إضافة دين / قسط</span>
           </button>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-center">
-          <div class="atlas-well p-3.5">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
+          <div class="atlas-well p-4">
             <span class="text-xs text-subink block" data-i18n="debt_owed_by_me">ديون وأقساط عليك (-)</span>
             <strong id="totalOwedByMe" class="font-mono text-lg font-bold text-negative block mt-1 blur-sensitive num-tabular">0</strong>
           </div>
-          <div class="atlas-well p-3.5">
+          <div class="atlas-well p-4">
             <span class="text-xs text-subink block" data-i18n="debt_owed_to_me">ديون ومستحقات لك (+)</span>
             <strong id="totalOwedToMe" class="font-mono text-lg font-bold text-positive block mt-1 blur-sensitive num-tabular">0</strong>
           </div>
-          <div class="atlas-well p-3.5">
+          <div class="atlas-well p-4">
             <span class="text-xs text-subink block" data-i18n="debt_net_impact">أثر الديون على صافي الثروة</span>
             <strong id="netDebtImpact" class="font-mono text-lg font-bold text-copper block mt-1 blur-sensitive num-tabular">0</strong>
           </div>
@@ -804,9 +816,9 @@
       </div>
 
       <!-- Savings Goals & Sinking Funds -->
-      <div class="atlas-card p-5 space-y-4">
+      <div class="atlas-card p-6 space-y-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
+          <div class="min-w-0">
             <h3 class="font-display text-base font-bold text-ink flex items-center gap-2">
               <i class="fa-solid fa-bullseye text-brand-400" aria-hidden="true"></i>
               <span data-i18n="goals_title">أهداف الادخار وصناديق الطوارئ</span>
@@ -816,7 +828,7 @@
           <button
             type="button"
             id="btnOpenAddGoal"
-            class="px-3.5 py-2 rounded-xl atlas-btn-primary text-xs font-bold inline-flex items-center gap-1.5"
+            class="px-4 py-2 rounded-xl atlas-btn-primary text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
           >
             <i class="fa-solid fa-plus" aria-hidden="true"></i>
             <span data-i18n="btn_add_goal">هدف ادخار جديد</span>
@@ -830,19 +842,19 @@
     <!-- ================================================================
          WORKSPACE 3: ASSETS PORTFOLIO & LIVE FX / GOLD RATES
          ================================================================ -->
-    <section id="tab-assets" role="tabpanel" aria-labelledby="navBtnAssets" class="tab-content hidden space-y-6">
+    <section id="tab-assets" role="tabpanel" aria-labelledby="navBtnAssets" class="tab-content hidden space-y-7">
 
       <!-- Reference Market Exchange Rates & 24k Gold Calibration -->
-      <div class="atlas-card p-5 space-y-4">
+      <div class="atlas-card p-6 space-y-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 class="font-display text-base font-bold text-ink flex items-center gap-2">
+          <div class="min-w-0">
+            <h2 class="font-display text-base sm:text-lg font-bold text-ink flex items-center gap-2">
               <i class="fa-solid fa-globe text-ocean" aria-hidden="true"></i>
               <span data-i18n="rates_bar_title">أسعار الصرف وسعر جرام الذهب المرجعية اليوم</span>
             </h2>
             <p class="text-xs text-subink mt-0.5" data-i18n="rates_bar_sub">تعديل أي سعر يحدّث فوراً تقييم أصول العملات الأجنبية والذهب وصافي الثروة</p>
           </div>
-          <div class="flex flex-wrap items-center gap-2 no-print">
+          <div class="flex flex-wrap items-center gap-2 no-print shrink-0">
             <button
               type="button"
               id="btnSyncRatesNow"
@@ -851,50 +863,50 @@
               <i id="syncRatesIcon" class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
               <span data-i18n="btn_sync_now">تحديث الأسعار تلقائياً الآن</span>
             </button>
-            <span class="text-xs font-mono text-subink bg-well px-3 py-1.5 rounded-xl border border-hairline">
+            <span class="text-xs font-mono text-subink bg-well px-3 py-2 rounded-xl">
               <span data-i18n="label_base_unit">العملة الأساسية</span>:
-              <strong id="ratesBaseCurrency" class="text-ink">EGP</strong>
+              <strong id="ratesBaseCurrency" translate="no" class="text-ink">EGP</strong>
             </span>
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center justify-between gap-3 text-xs bg-well px-3.5 py-2.5 rounded-xl border border-hairline">
+        <div class="flex flex-wrap items-center justify-between gap-3 text-xs atlas-well px-4 py-2.5">
           <div class="flex items-center gap-2 text-subink">
             <i class="fa-regular fa-clock text-ocean" aria-hidden="true"></i>
             <span data-i18n="label_last_sync">آخر تحديث حي:</span>
             <strong id="lastSyncStatusText" class="text-ink font-mono">--</strong>
           </div>
           <label class="inline-flex items-center gap-2 cursor-pointer select-none">
-            <input type="checkbox" id="autoSyncRatesToggle" class="rounded border-hairline accent-[var(--color-primary-solid)]" checked />
+            <input type="checkbox" id="autoSyncRatesToggle" name="auto_sync_rates" class="rounded accent-[var(--color-primary-solid)]" checked />
             <span class="text-xs text-subink font-medium" data-i18n="label_auto_sync">تحديث يومي تلقائي عند الاتصال</span>
           </label>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div class="atlas-well p-3.5">
-            <label for="rateInputUsd" class="block text-xs font-medium text-subink mb-1.5" data-i18n="rate_usd">سعر صرف الدولار اليوم</label>
+          <div class="atlas-well p-4">
+            <label for="rateInputUsd" class="block text-xs font-medium text-subink mb-2" data-i18n="rate_usd">سعر صرف الدولار اليوم</label>
             <div class="flex items-center gap-2">
-              <span class="font-mono text-xs font-bold text-ocean" aria-hidden="true">1 USD =</span>
-              <input type="number" step="0.001" min="0" id="rateInputUsd" inputmode="decimal" class="flex-1 atlas-input px-2.5 py-1.5 text-sm font-mono font-bold" />
-              <span class="curr-tag text-xs text-subink font-bold">EGP</span>
+              <span translate="no" class="font-mono text-xs font-bold text-ocean shrink-0" aria-hidden="true">1 USD =</span>
+              <input type="number" step="0.001" min="0" id="rateInputUsd" name="rate_usd" autocomplete="off" inputmode="decimal" class="flex-1 min-w-0 atlas-input px-3 py-2 text-sm font-mono font-bold" />
+              <span translate="no" class="curr-tag text-xs text-subink font-bold">EGP</span>
             </div>
           </div>
 
-          <div class="atlas-well p-3.5">
-            <label for="rateInputEur" class="block text-xs font-medium text-subink mb-1.5" data-i18n="rate_eur">سعر صرف اليورو اليوم</label>
+          <div class="atlas-well p-4">
+            <label for="rateInputEur" class="block text-xs font-medium text-subink mb-2" data-i18n="rate_eur">سعر صرف اليورو اليوم</label>
             <div class="flex items-center gap-2">
-              <span class="font-mono text-xs font-bold text-brand-400" aria-hidden="true">1 EUR =</span>
-              <input type="number" step="0.001" min="0" id="rateInputEur" inputmode="decimal" class="flex-1 atlas-input px-2.5 py-1.5 text-sm font-mono font-bold" />
-              <span class="curr-tag text-xs text-subink font-bold">EGP</span>
+              <span translate="no" class="font-mono text-xs font-bold text-brand-400 shrink-0" aria-hidden="true">1 EUR =</span>
+              <input type="number" step="0.001" min="0" id="rateInputEur" name="rate_eur" autocomplete="off" inputmode="decimal" class="flex-1 min-w-0 atlas-input px-3 py-2 text-sm font-mono font-bold" />
+              <span translate="no" class="curr-tag text-xs text-subink font-bold">EGP</span>
             </div>
           </div>
 
-          <div class="atlas-well p-3.5">
-            <label for="rateInputGold" class="block text-xs font-medium text-subink mb-1.5" data-i18n="rate_gold">سعر جرام الذهب (عيار 24)</label>
+          <div class="atlas-well p-4">
+            <label for="rateInputGold" class="block text-xs font-medium text-subink mb-2" data-i18n="rate_gold">سعر جرام الذهب (عيار 24)</label>
             <div class="flex items-center gap-2">
-              <span class="font-mono text-xs font-bold text-copper" aria-hidden="true">1g Au =</span>
-              <input type="number" step="0.5" min="0" id="rateInputGold" inputmode="decimal" class="flex-1 atlas-input px-2.5 py-1.5 text-sm font-mono font-bold" />
-              <span class="curr-tag text-xs text-subink font-bold">EGP</span>
+              <span translate="no" class="font-mono text-xs font-bold text-copper shrink-0" aria-hidden="true">1g Au =</span>
+              <input type="number" step="0.5" min="0" id="rateInputGold" name="rate_gold" autocomplete="off" inputmode="decimal" class="flex-1 min-w-0 atlas-input px-3 py-2 text-sm font-mono font-bold" />
+              <span translate="no" class="curr-tag text-xs text-subink font-bold">EGP</span>
             </div>
           </div>
         </div>
@@ -902,8 +914,8 @@
 
       <!-- Assets Portfolio Table -->
       <div class="atlas-card overflow-hidden">
-        <div class="p-5 border-b border-hairline flex flex-wrap items-center justify-between gap-3">
-          <div>
+        <div class="p-6 border-b border-hairline/80 flex flex-wrap items-center justify-between gap-3">
+          <div class="min-w-0">
             <h3 class="font-display text-base font-bold text-ink flex items-center gap-2">
               <i class="fa-solid fa-gem text-copper" aria-hidden="true"></i>
               <span data-i18n="assets_portfolio_title">محفظة الأصول والممتلكات</span>
@@ -913,32 +925,34 @@
           <button
             type="button"
             id="btnOpenAddAsset"
-            class="px-4 py-2 rounded-xl atlas-btn-copper text-xs font-bold inline-flex items-center gap-2"
+            class="px-4 py-2.5 rounded-xl atlas-btn-copper text-xs font-bold inline-flex items-center gap-2 shrink-0"
           >
             <i class="fa-solid fa-plus" aria-hidden="true"></i>
             <span data-i18n="btn_add_asset">تسجيل أصل جديد</span>
           </button>
         </div>
 
-        <div class="p-3 border-b border-hairline">
+        <div class="p-4 pb-2">
           <div class="relative max-w-md">
-            <i class="fa-solid fa-magnifying-glass text-subink text-xs absolute top-1/2 -translate-y-1/2 start-3" aria-hidden="true"></i>
+            <i class="fa-solid fa-magnifying-glass text-subink text-xs absolute top-1/2 -translate-y-1/2 start-3.5" aria-hidden="true"></i>
             <input
               type="text"
               id="searchAssetsInput"
+              name="search_assets"
+              autocomplete="off"
               data-i18n-placeholder="search_placeholder"
               aria-label="Search owned assets"
-              class="w-full atlas-input ps-8 pe-3 py-2 text-xs"
+              class="w-full atlas-input ps-9 pe-3.5 py-2 text-xs"
               placeholder="بحث سريع بالاسم أو التصنيف…"
             />
           </div>
         </div>
 
-        <div class="overflow-x-auto p-4">
+        <div class="overflow-x-auto p-4 pt-2">
           <table class="w-full text-start border-collapse">
             <caption class="sr-only" data-i18n="table_caption_assets">محفظة الأصول والممتلكات المقيمة بالعملة الأساسية</caption>
             <thead>
-              <tr class="text-xs text-subink border-b border-hairline">
+              <tr class="text-xs text-subink border-b border-hairline/80">
                 <th scope="col" class="pb-3 px-3 text-start font-semibold" data-i18n="th_asset_name">اسم الأصل / البند</th>
                 <th scope="col" class="pb-3 px-3 text-start font-semibold" data-i18n="th_category">التصنيف</th>
                 <th scope="col" class="pb-3 px-3 text-start font-semibold" data-i18n="th_quantity">الكمية / الجرامات / الوحدات</th>
@@ -947,20 +961,20 @@
                 <th scope="col" class="pb-3 px-3 text-end font-semibold no-print" data-i18n="th_actions">إجراء</th>
               </tr>
             </thead>
-            <tbody id="assetsTableBody" class="divide-y divide-hairline text-xs sm:text-sm"></tbody>
+            <tbody id="assetsTableBody" class="divide-y divide-hairline/70 text-xs sm:text-sm"></tbody>
           </table>
         </div>
-        <div id="assetsPagination" class="px-5 py-3 border-t border-hairline flex flex-wrap items-center justify-between gap-2 empty:hidden"></div>
+        <div id="assetsPagination" class="px-6 py-3 border-t border-hairline/80 flex flex-wrap items-center justify-between gap-2 empty:hidden"></div>
       </div>
     </section>
 
     <!-- ================================================================
          WORKSPACE 4: CREATORS & FREELANCE STUDIO
          ================================================================ -->
-    <section id="tab-studio" role="tabpanel" aria-labelledby="navBtnStudio" class="tab-content hidden space-y-6">
+    <section id="tab-studio" role="tabpanel" aria-labelledby="navBtnStudio" class="tab-content hidden space-y-7">
 
-      <!-- Segmented Sub-Switch inside Studio (Creators Hub vs Freelance Workspace) -->
-      <div class="atlas-card p-2 inline-flex flex-wrap gap-1.5 no-print" role="tablist" aria-label="Studio sub-modules">
+      <!-- Clean Centered Segmented Switch -->
+      <div class="atlas-card p-1.5 inline-flex flex-wrap gap-1 no-print" role="tablist" aria-label="Studio sub-modules">
         <button
           type="button"
           id="studioSubTabCreators"
@@ -987,39 +1001,39 @@
 
       <!-- SUB-PANEL A: CONTENT CREATORS HUB -->
       <div id="studioPanelCreators" role="tabpanel" aria-labelledby="studioSubTabCreators" class="space-y-6">
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div class="atlas-card p-5">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div class="atlas-card p-6">
             <span class="text-xs font-medium text-subink" data-i18n="creator_total_rev">إجمالي إيرادات القنوات</span>
-            <p id="creatorTotalRev" class="font-mono text-2xl font-bold text-positive mt-1 blur-sensitive num-tabular">0</p>
+            <p id="creatorTotalRev" class="font-mono text-2xl font-bold text-positive mt-1.5 blur-sensitive num-tabular">0</p>
             <div class="flex flex-wrap items-center justify-between gap-2 mt-2">
               <span class="text-xs text-subink" data-i18n="creator_total_rev_sub">أدسنس، رعايات الشركات، الدعم</span>
               <span id="creatorPendingBadge" class="text-[11px] font-mono font-bold text-warning blur-sensitive"></span>
             </div>
           </div>
 
-          <div class="atlas-card p-5">
+          <div class="atlas-card p-6">
             <span class="text-xs font-medium text-subink" data-i18n="creator_total_exp">تكاليف الإنتاج وصناعة المحتوى</span>
-            <p id="creatorTotalExp" class="font-mono text-2xl font-bold text-negative mt-1 blur-sensitive num-tabular">0</p>
+            <p id="creatorTotalExp" class="font-mono text-2xl font-bold text-negative mt-1.5 blur-sensitive num-tabular">0</p>
             <span class="text-xs text-subink mt-2 block" data-i18n="creator_total_exp_sub">المونتير، الصور المصغرة، الإنترنت، المعدات</span>
           </div>
 
-          <div class="atlas-card p-5">
+          <div class="atlas-card p-6">
             <span class="text-xs font-medium text-subink" data-i18n="creator_net_profit">صافي أرباح صناعة المحتوى</span>
-            <p id="creatorNetProfit" class="font-mono text-2xl font-bold text-brand-400 mt-1 blur-sensitive num-tabular">0</p>
+            <p id="creatorNetProfit" class="font-mono text-2xl font-bold text-brand-400 mt-1.5 blur-sensitive num-tabular">0</p>
             <span id="creatorProfitMargin" class="text-xs text-brand-400 font-semibold mt-2 block">Margin: 0%</span>
           </div>
         </div>
 
-        <div class="atlas-card p-5 space-y-4">
+        <div class="atlas-card p-6 space-y-5">
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
+            <div class="min-w-0">
               <h2 class="font-display text-base font-bold text-ink flex items-center gap-2">
                 <i class="fa-solid fa-clapperboard text-copper" aria-hidden="true"></i>
                 <span data-i18n="creator_channels_title">حسابات وقنوات التواصل الاجتماعي</span>
               </h2>
               <p class="text-xs text-subink mt-0.5" data-i18n="creator_channels_sub">تتبع كل قناة ببيان أرباح وخسائر مستقل</p>
             </div>
-            <div class="flex flex-wrap gap-2">
+            <div class="flex flex-wrap gap-2 shrink-0">
               <button
                 type="button"
                 id="btnOpenAddChannel"
@@ -1042,23 +1056,26 @@
           <div id="channelsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
         </div>
 
-        <div class="atlas-card p-5 space-y-4">
+        <div class="atlas-card p-6 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <h3 class="font-display text-sm font-bold text-ink" data-i18n="creator_tx_history">سجل العمليات المالية للقنوات</h3>
             <div class="flex items-center gap-2 flex-wrap">
               <div class="relative">
-                <i class="fa-solid fa-magnifying-glass text-subink text-xs absolute top-1/2 -translate-y-1/2 start-2.5" aria-hidden="true"></i>
+                <i class="fa-solid fa-magnifying-glass text-subink text-xs absolute top-1/2 -translate-y-1/2 start-3" aria-hidden="true"></i>
                 <input
                   type="text"
                   id="searchCreatorTxInput"
+                  name="search_creator_tx"
+                  autocomplete="off"
                   data-i18n-placeholder="search_placeholder"
                   aria-label="Search creator transactions"
-                  class="atlas-input ps-7 pe-2.5 py-1.5 text-xs w-44 sm:w-56"
+                  class="atlas-input ps-8 pe-3 py-1.5 text-xs w-44 sm:w-56"
                   placeholder="بحث سريع بالاسم أو التصنيف…"
                 />
               </div>
               <select
                 id="channelFilterSelect"
+                name="filter_channel"
                 aria-label="Filter by channel"
                 class="atlas-input text-xs px-3 py-1.5 cursor-pointer"
               >
@@ -1066,15 +1083,15 @@
               </select>
             </div>
           </div>
-          <div id="creatorTxList" class="space-y-2"></div>
-          <div id="creatorTxPagination" class="pt-3 border-t border-hairline flex flex-wrap items-center justify-between gap-2 empty:hidden"></div>
+          <div id="creatorTxList" class="space-y-2.5"></div>
+          <div id="creatorTxPagination" class="pt-3 border-t border-hairline/80 flex flex-wrap items-center justify-between gap-2 empty:hidden"></div>
         </div>
       </div>
 
       <!-- SUB-PANEL B: FREELANCE WORKSPACE -->
       <div id="studioPanelFreelance" role="tabpanel" aria-labelledby="studioSubTabFreelance" class="hidden space-y-6">
-        <div class="atlas-card p-5 flex flex-wrap items-center justify-between gap-4">
-          <div class="space-y-1.5 flex-1 min-w-[260px]">
+        <div class="atlas-card p-6 flex flex-wrap items-center justify-between gap-4">
+          <div class="space-y-2 flex-1 min-w-[260px]">
             <label for="freelanceRoleInput" class="text-xs font-bold text-brand-400 flex items-center gap-2">
               <i class="fa-solid fa-user-tie" aria-hidden="true"></i>
               <span data-i18n="label_freelance_role">المسمى والتخصص المهني:</span>
@@ -1083,14 +1100,16 @@
               <input
                 type="text"
                 id="freelanceRoleInput"
+                name="freelance_role"
+                autocomplete="off"
                 data-i18n-placeholder="placeholder_freelance_role"
-                class="flex-1 atlas-input px-3 py-2 text-sm font-bold"
+                class="flex-1 min-w-0 atlas-input px-3.5 py-2 text-sm font-bold"
                 placeholder="مثال: مطور ويب متكامل ومصمم واجهات"
               />
               <button
                 type="button"
                 id="btnSaveRole"
-                class="px-3.5 py-2 rounded-xl atlas-btn-primary text-xs font-bold"
+                class="px-4 py-2 rounded-xl atlas-btn-primary text-xs font-bold shrink-0"
                 data-i18n="btn_save"
               >
                 حفظ
@@ -1101,41 +1120,41 @@
           <button
             type="button"
             id="btnOpenAddFreelanceTx"
-            class="px-4 py-2.5 rounded-xl atlas-btn-accent text-xs font-bold inline-flex items-center gap-2"
+            class="px-4 py-2.5 rounded-xl atlas-btn-accent text-xs font-bold inline-flex items-center gap-2 shrink-0"
           >
             <i class="fa-solid fa-plus" aria-hidden="true"></i>
             <span data-i18n="btn_add_freelance_tx">تسجيل دخل / مصروف</span>
           </button>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div class="atlas-card p-5">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div class="atlas-card p-6">
             <span class="text-xs text-subink" data-i18n="fl_total_income">إجمالي مداخيل العمل الحر</span>
-            <div class="flex flex-wrap items-baseline justify-between gap-2 mt-1">
+            <div class="flex flex-wrap items-baseline justify-between gap-2 mt-1.5">
               <p id="flTotalIncome" class="font-mono text-2xl font-bold text-positive blur-sensitive num-tabular">0</p>
               <span id="flPendingBadge" class="text-[11px] font-mono font-bold text-warning blur-sensitive"></span>
             </div>
           </div>
-          <div class="atlas-card p-5">
+          <div class="atlas-card p-6">
             <span class="text-xs text-subink" data-i18n="fl_total_expenses">تكاليف العمل والأدوات</span>
-            <p id="flTotalExpenses" class="font-mono text-2xl font-bold text-negative mt-1 blur-sensitive num-tabular">0</p>
+            <p id="flTotalExpenses" class="font-mono text-2xl font-bold text-negative mt-1.5 blur-sensitive num-tabular">0</p>
           </div>
-          <div class="atlas-card p-5">
+          <div class="atlas-card p-6">
             <span class="text-xs text-subink" data-i18n="fl_net_profit">صافي أرباح العمل الحر</span>
-            <p id="flNetProfit" class="font-mono text-2xl font-bold text-brand-400 mt-1 blur-sensitive num-tabular">0</p>
+            <p id="flNetProfit" class="font-mono text-2xl font-bold text-brand-400 mt-1.5 blur-sensitive num-tabular">0</p>
           </div>
         </div>
 
         <!-- Collapsible Freelance Custom Categories Drawer -->
-        <details class="atlas-card p-4 no-print group">
-          <summary class="cursor-pointer list-none flex items-center justify-between text-xs font-bold text-ink select-none py-1">
+        <details class="atlas-card p-5 no-print group">
+          <summary class="cursor-pointer list-none flex items-center justify-between text-xs font-bold text-ink select-none py-0.5">
             <span class="flex items-center gap-2">
               <i class="fa-solid fa-tags text-brand-400" aria-hidden="true"></i>
               <span data-i18n="btn_manage_categories">إدارة التصنيفات المخصصة</span>
             </span>
             <i class="fa-solid fa-chevron-down text-subink transition-transform group-open:rotate-180" aria-hidden="true"></i>
           </summary>
-          <div class="mt-4 pt-4 border-t border-hairline grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div class="mt-4 pt-4 border-t border-hairline/80 grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
               <h4 class="text-xs font-bold text-ink mb-3 flex items-center gap-2">
                 <i class="fa-solid fa-tag text-positive" aria-hidden="true"></i>
@@ -1146,12 +1165,14 @@
                 <input
                   type="text"
                   id="newIncomeCatInput"
+                  name="new_fl_income_cat"
+                  autocomplete="off"
                   data-i18n-placeholder="placeholder_new_cat"
                   aria-label="New freelance income category"
                   class="flex-1 atlas-input px-3 py-2 text-xs"
                   placeholder="اسم تصنيف جديد…"
                 />
-                <button type="button" id="btnAddIncomeCat" class="px-3.5 py-2 rounded-xl atlas-btn-primary text-xs font-bold">
+                <button type="button" id="btnAddIncomeCat" aria-label="Add freelance income category" class="px-3.5 py-2 rounded-xl atlas-btn-primary text-xs font-bold">
                   <i class="fa-solid fa-plus" aria-hidden="true"></i>
                 </button>
               </div>
@@ -1167,12 +1188,14 @@
                 <input
                   type="text"
                   id="newExpenseCatInput"
+                  name="new_fl_expense_cat"
+                  autocomplete="off"
                   data-i18n-placeholder="placeholder_new_cat"
                   aria-label="New freelance expense category"
                   class="flex-1 atlas-input px-3 py-2 text-xs"
                   placeholder="اسم تصنيف جديد…"
                 />
-                <button type="button" id="btnAddExpenseCat" class="px-3.5 py-2 rounded-xl bg-negative-soft text-negative border text-xs font-bold">
+                <button type="button" id="btnAddExpenseCat" aria-label="Add freelance expense category" class="px-3.5 py-2 rounded-xl bg-negative-soft text-negative border text-xs font-bold">
                   <i class="fa-solid fa-plus" aria-hidden="true"></i>
                 </button>
               </div>
@@ -1181,9 +1204,9 @@
         </details>
 
         <!-- Freelance Projects & Milestone Tracker -->
-        <div class="atlas-card p-5 space-y-4">
+        <div class="atlas-card p-6 space-y-5">
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
+            <div class="min-w-0">
               <h3 class="font-display text-base font-bold text-ink flex items-center gap-2">
                 <i class="fa-solid fa-diagram-project text-copper" aria-hidden="true"></i>
                 <span data-i18n="fl_projects_title">مشاريع العمل الحر والدفعات المرحلية</span>
@@ -1192,18 +1215,21 @@
             </div>
             <div class="flex items-center gap-2 flex-wrap">
               <div class="relative">
-                <i class="fa-solid fa-magnifying-glass text-subink text-xs absolute top-1/2 -translate-y-1/2 start-2.5" aria-hidden="true"></i>
+                <i class="fa-solid fa-magnifying-glass text-subink text-xs absolute top-1/2 -translate-y-1/2 start-3" aria-hidden="true"></i>
                 <input
                   type="text"
                   id="searchProjectsInput"
+                  name="search_projects"
+                  autocomplete="off"
                   data-i18n-placeholder="search_placeholder"
                   aria-label="Search freelance projects"
-                  class="atlas-input ps-7 pe-2.5 py-1.5 text-xs w-36 sm:w-44"
+                  class="atlas-input ps-8 pe-3 py-1.5 text-xs w-36 sm:w-44"
                   placeholder="بحث سريع…"
                 />
               </div>
               <select
                 id="projectStatusFilter"
+                name="project_status_filter"
                 aria-label="Filter projects by status"
                 class="atlas-input px-2.5 py-1.5 text-xs font-semibold cursor-pointer"
               >
@@ -1222,44 +1248,46 @@
             </div>
           </div>
           <div id="freelanceProjectsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
-          <div id="projectsPagination" class="pt-3 border-t border-hairline flex flex-wrap items-center justify-between gap-2 empty:hidden"></div>
+          <div id="projectsPagination" class="pt-3 border-t border-hairline/80 flex flex-wrap items-center justify-between gap-2 empty:hidden"></div>
         </div>
 
         <!-- Freelance Transactions Ledger -->
-        <div class="atlas-card p-5 space-y-4">
+        <div class="atlas-card p-6 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="font-display text-sm font-bold text-ink" data-i18n="fl_ledger_title">سجل معاملات العمل الحر</h3>
             <div class="relative">
-              <i class="fa-solid fa-magnifying-glass text-subink text-xs absolute top-1/2 -translate-y-1/2 start-2.5" aria-hidden="true"></i>
+              <i class="fa-solid fa-magnifying-glass text-subink text-xs absolute top-1/2 -translate-y-1/2 start-3" aria-hidden="true"></i>
               <input
                 type="text"
                 id="searchFreelanceTxInput"
+                name="search_freelance_tx"
+                autocomplete="off"
                 data-i18n-placeholder="search_placeholder"
                 aria-label="Search freelance transactions"
-                class="atlas-input ps-7 pe-2.5 py-1.5 text-xs w-48 sm:w-64"
+                class="atlas-input ps-8 pe-3 py-1.5 text-xs w-48 sm:w-64"
                 placeholder="بحث سريع بالاسم أو التصنيف…"
               />
             </div>
           </div>
-          <div id="freelanceTxList" class="space-y-2"></div>
-          <div id="freelanceTxPagination" class="pt-3 border-t border-hairline flex flex-wrap items-center justify-between gap-2 empty:hidden"></div>
+          <div id="freelanceTxList" class="space-y-2.5"></div>
+          <div id="freelanceTxPagination" class="pt-3 border-t border-hairline/80 flex flex-wrap items-center justify-between gap-2 empty:hidden"></div>
         </div>
       </div>
     </section>
 
     <!-- ================================================================
-         WORKSPACE 5: VAULT, SECURITY & SETTINGS (Tiered Safe vs Danger Zone)
+         WORKSPACE 5: VAULT, SECURITY & SETTINGS (Simplified & Non-Intimidating)
          ================================================================ -->
     <section id="tab-settings" role="tabpanel" aria-labelledby="navBtnSettings" class="tab-content hidden space-y-6">
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
 
-        <!-- Tier 1: Encrypted Vault & JSON Restore -->
+        <!-- Vault & Backups -->
         <div class="atlas-card p-6 space-y-4">
           <div class="flex items-start gap-3">
-            <div class="w-10 h-10 rounded-xl bg-well border border-hairline flex items-center justify-center text-brand-400 shrink-0" aria-hidden="true">
+            <div class="w-10 h-10 rounded-xl bg-well flex items-center justify-center text-brand-400 shrink-0" aria-hidden="true">
               <i class="fa-solid fa-vault text-lg"></i>
             </div>
-            <div>
+            <div class="min-w-0">
               <h2 class="font-display text-base font-bold text-ink" data-i18n="settings_vault_title">الخزنة المشفرة والنسخ الاحتياطي</h2>
               <p class="text-xs text-subink mt-1" data-i18n="backup_sub">بياناتك محفوظة محلياً فقط. صدّر نسخة مشفرة بكلمة مرور (.PTW) أو نسخة .JSON عادية.</p>
             </div>
@@ -1271,11 +1299,11 @@
               id="btnExportEncrypted"
               class="w-full flex items-center justify-between p-3.5 rounded-xl atlas-btn-accent text-xs font-bold"
             >
-              <span class="flex items-center gap-2.5">
-                <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
-                <span data-i18n="btn_export_enc">تصدير نسخة مشفرة (.PTW / AES-GCM)</span>
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i class="fa-solid fa-shield-halved shrink-0" aria-hidden="true"></i>
+                <span class="truncate" data-i18n="btn_export_enc">تصدير نسخة مشفرة (.PTW / AES-GCM)</span>
               </span>
-              <i class="fa-solid fa-download" aria-hidden="true"></i>
+              <i class="fa-solid fa-download shrink-0" aria-hidden="true"></i>
             </button>
 
             <label
@@ -1283,12 +1311,12 @@
               for="importEncryptedInput"
               class="w-full flex items-center justify-between p-3.5 rounded-xl bg-well hover:border-[var(--color-border-strong)] text-ink border border-hairline text-xs font-bold cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-[var(--color-ring)] transition-colors"
             >
-              <span class="flex items-center gap-2.5">
-                <i class="fa-solid fa-key text-brand-400" aria-hidden="true"></i>
-                <span data-i18n="btn_restore_enc">استعادة نسخة مشفرة (.PTW)</span>
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i class="fa-solid fa-key text-brand-400 shrink-0" aria-hidden="true"></i>
+                <span class="truncate" data-i18n="btn_restore_enc">استعادة نسخة مشفرة (.PTW)</span>
               </span>
-              <i class="fa-solid fa-upload text-subink" aria-hidden="true"></i>
-              <input type="file" id="importEncryptedInput" accept=".ptw,.json" class="sr-only-input" />
+              <i class="fa-solid fa-upload text-subink shrink-0" aria-hidden="true"></i>
+              <input type="file" id="importEncryptedInput" name="import_ptw" accept=".ptw,.json" class="sr-only-input" />
             </label>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
@@ -1298,10 +1326,10 @@
                 class="flex items-center justify-between p-3 rounded-xl bg-surface hover:bg-well border border-hairline text-ink text-xs font-bold transition-colors"
               >
                 <span class="flex items-center gap-2 truncate">
-                  <i class="fa-solid fa-file-code text-ocean" aria-hidden="true"></i>
+                  <i class="fa-solid fa-file-code text-ocean shrink-0" aria-hidden="true"></i>
                   <span data-i18n="btn_export_json">تصدير نسخة احتياطية (.JSON)</span>
                 </span>
-                <i class="fa-solid fa-download text-subink ms-1" aria-hidden="true"></i>
+                <i class="fa-solid fa-download text-subink ms-1 shrink-0" aria-hidden="true"></i>
               </button>
 
               <label
@@ -1310,23 +1338,23 @@
                 class="flex items-center justify-between p-3 rounded-xl bg-surface hover:bg-well border border-hairline text-ink text-xs font-bold cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-[var(--color-ring)] transition-colors"
               >
                 <span class="flex items-center gap-2 truncate">
-                  <i class="fa-solid fa-file-import text-brand-400" aria-hidden="true"></i>
+                  <i class="fa-solid fa-file-import text-brand-400 shrink-0" aria-hidden="true"></i>
                   <span data-i18n="btn_restore_json">استعادة من ملف (.JSON)</span>
                 </span>
-                <i class="fa-solid fa-upload text-subink ms-1" aria-hidden="true"></i>
-                <input type="file" id="importJsonInput" accept=".json" class="sr-only-input" />
+                <i class="fa-solid fa-upload text-subink ms-1 shrink-0" aria-hidden="true"></i>
+                <input type="file" id="importJsonInput" name="import_json" accept=".json" class="sr-only-input" />
               </label>
             </div>
           </div>
         </div>
 
-        <!-- Tier 2: Reporting & Excel CSV Import/Export -->
+        <!-- Reporting & Excel -->
         <div class="atlas-card p-6 space-y-4">
           <div class="flex items-start gap-3">
-            <div class="w-10 h-10 rounded-xl bg-well border border-hairline flex items-center justify-center text-copper shrink-0" aria-hidden="true">
+            <div class="w-10 h-10 rounded-xl bg-well flex items-center justify-center text-copper shrink-0" aria-hidden="true">
               <i class="fa-solid fa-file-spreadsheet text-lg"></i>
             </div>
-            <div>
+            <div class="min-w-0">
               <h2 class="font-display text-base font-bold text-ink" data-i18n="settings_export_title">التقارير المالية واستيراد الإكسيل</h2>
               <p class="text-xs text-subink mt-1" data-i18n="settings_export_sub">طباعة كشف حساب رسمي أو استيراد وتصدير جداول CSV</p>
             </div>
@@ -1338,11 +1366,11 @@
               id="btnOpenCsvImport"
               class="w-full flex items-center justify-between p-3.5 rounded-xl bg-ocean-soft hover:bg-[rgb(var(--rgb-ocean-500)/0.2)] text-ocean border text-xs font-bold transition-colors"
             >
-              <span class="flex items-center gap-2.5">
-                <i class="fa-solid fa-table" aria-hidden="true"></i>
-                <span data-i18n="btn_import_csv">استيراد معاملات من إكسيل (.CSV)</span>
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i class="fa-solid fa-table shrink-0" aria-hidden="true"></i>
+                <span class="truncate" data-i18n="btn_import_csv">استيراد معاملات من إكسيل (.CSV)</span>
               </span>
-              <i class="fa-solid fa-chevron-right rtl:rotate-180" aria-hidden="true"></i>
+              <i class="fa-solid fa-chevron-right rtl:rotate-180 shrink-0" aria-hidden="true"></i>
             </button>
 
             <button
@@ -1350,11 +1378,11 @@
               id="btnExportCsv"
               class="w-full flex items-center justify-between p-3.5 rounded-xl bg-well hover:border-[var(--color-border-strong)] border border-hairline text-ink text-xs font-bold transition-colors"
             >
-              <span class="flex items-center gap-2.5">
-                <i class="fa-solid fa-file-excel text-positive" aria-hidden="true"></i>
-                <span data-i18n="btn_export_csv">تصدير جدول إكسيل (.CSV / UTF-8)</span>
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i class="fa-solid fa-file-excel text-positive shrink-0" aria-hidden="true"></i>
+                <span class="truncate" data-i18n="btn_export_csv">تصدير جدول إكسيل (.CSV / UTF-8)</span>
               </span>
-              <i class="fa-solid fa-download text-subink" aria-hidden="true"></i>
+              <i class="fa-solid fa-download text-subink shrink-0" aria-hidden="true"></i>
             </button>
 
             <button
@@ -1362,31 +1390,31 @@
               id="btnExportPdf"
               class="w-full flex items-center justify-between p-3.5 rounded-xl bg-well hover:border-[var(--color-border-strong)] border border-hairline text-ink text-xs font-bold transition-colors"
             >
-              <span class="flex items-center gap-2.5">
-                <i class="fa-solid fa-file-pdf text-copper" aria-hidden="true"></i>
-                <span data-i18n="btn_print_pdf">طباعة التقرير المالي الرسمي (PDF)</span>
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i class="fa-solid fa-file-pdf text-copper shrink-0" aria-hidden="true"></i>
+                <span class="truncate" data-i18n="btn_print_pdf">طباعة التقرير المالي الرسمي (PDF)</span>
               </span>
-              <i class="fa-solid fa-print text-subink" aria-hidden="true"></i>
+              <i class="fa-solid fa-print text-subink shrink-0" aria-hidden="true"></i>
             </button>
           </div>
         </div>
       </div>
 
-      <!-- Tier 3: PIN Lock Security -->
+      <!-- PIN Security Lock -->
       <div class="atlas-card p-6 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-4">
-          <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-well border border-hairline flex items-center justify-center text-brand-400 shrink-0" aria-hidden="true">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-well flex items-center justify-center text-brand-400 shrink-0" aria-hidden="true">
               <i class="fa-solid fa-user-lock text-lg"></i>
             </div>
-            <div>
-              <h3 class="font-display text-base font-bold text-ink" data-i18n="settings_security_title">الأمان وقفل المحفظة برمز PIN</h3>
+            <div class="min-w-0">
+              <h2 class="font-display text-base font-bold text-ink" data-i18n="settings_security_title">الأمان وقفل المحفظة برمز PIN</h2>
               <p class="text-xs text-subink mt-0.5" data-i18n="settings_security_desc">حماية محفظتك عند فتح التطبيق برمز سري من 4 أرقام مشفر محلياً (SHA-256).</p>
             </div>
           </div>
 
           <label class="inline-flex items-center cursor-pointer gap-3 select-none">
-            <input type="checkbox" id="pinLockEnabledToggle" class="sr-only peer" />
+            <input type="checkbox" id="pinLockEnabledToggle" name="pin_lock_enabled" class="sr-only peer" />
             <div class="w-12 h-6 bg-well border border-hairline rounded-full peer peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--color-ring)] peer-checked:bg-brand-600 relative transition-colors">
               <span class="absolute top-0.5 start-0.5 w-4 h-4 rounded-full bg-white transition-transform peer-checked:translate-x-6 rtl:peer-checked:-translate-x-6"></span>
             </div>
@@ -1394,17 +1422,19 @@
           </label>
         </div>
 
-        <div id="pinSettingsBox" class="hidden pt-4 border-t border-hairline flex flex-wrap items-end gap-4">
+        <div id="pinSettingsBox" class="hidden pt-4 border-t border-hairline/80 flex flex-wrap items-end gap-4">
           <div>
             <label for="inputSettingsPin" class="block text-xs font-medium text-subink mb-1.5" data-i18n="label_pin_code">رمز الـ PIN (4 أرقام):</label>
             <div class="relative">
               <input
                 type="password"
                 id="inputSettingsPin"
+                name="settings_pin"
                 maxlength="4"
                 inputmode="numeric"
                 pattern="[0-9]*"
                 autocomplete="new-password"
+                spellcheck="false"
                 placeholder="••••"
                 class="w-40 atlas-input pe-9 px-3 py-2 text-center font-mono text-sm tracking-widest"
               />
@@ -1426,10 +1456,12 @@
               <input
                 type="password"
                 id="inputSettingsPinConfirm"
+                name="settings_pin_confirm"
                 maxlength="4"
                 inputmode="numeric"
                 pattern="[0-9]*"
                 autocomplete="new-password"
+                spellcheck="false"
                 placeholder="••••"
                 class="w-40 atlas-input pe-9 px-3 py-2 text-center font-mono text-sm tracking-widest"
               />
@@ -1455,14 +1487,14 @@
         </div>
       </div>
 
-      <!-- Tier 4: Isolated Danger & Demo Zone -->
-      <div class="atlas-card border-[rgb(var(--rgb-negative)/0.45)] p-6 space-y-4">
+      <!-- Isolated Danger & Demo Zone -->
+      <div class="atlas-card border-[rgb(var(--rgb-negative)/0.38)] p-6 space-y-4">
         <div class="flex items-start gap-3">
           <div class="w-10 h-10 rounded-xl bg-negative-soft border flex items-center justify-center text-negative shrink-0" aria-hidden="true">
             <i class="fa-solid fa-triangle-exclamation text-lg"></i>
           </div>
-          <div>
-            <h3 class="font-display text-base font-bold text-ink" data-i18n="settings_danger_title">البيانات التجريبية وتصفير المحفظة</h3>
+          <div class="min-w-0">
+            <h2 class="font-display text-base font-bold text-ink" data-i18n="settings_danger_title">البيانات التجريبية وتصفير المحفظة</h2>
             <p class="text-xs text-subink mt-1" data-i18n="settings_danger_sub">إجراءات إعادة الضبط تؤثر على البيانات المحلية في هذا المتصفح</p>
           </div>
         </div>
@@ -1474,7 +1506,7 @@
             class="flex items-center justify-between p-3.5 rounded-xl bg-well hover:border-[var(--color-border-strong)] border border-hairline text-ink text-xs font-bold transition-colors"
           >
             <span class="flex items-center gap-2">
-              <i class="fa-solid fa-wand-magic-sparkles text-copper" aria-hidden="true"></i>
+              <i class="fa-solid fa-wand-magic-sparkles text-copper shrink-0" aria-hidden="true"></i>
               <span data-i18n="btn_load_sample">شحن بيانات نموذجية شاملة</span>
             </span>
             <span class="px-2 py-0.5 rounded-full text-[11px] bg-copper-soft text-copper border" data-i18n="badge_demo">نموذج</span>
@@ -1486,7 +1518,7 @@
             class="flex items-center justify-between p-3.5 rounded-xl bg-negative-soft hover:bg-[rgb(var(--rgb-negative)/0.2)] text-negative border text-xs font-bold transition-colors"
           >
             <span class="flex items-center gap-2">
-              <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+              <i class="fa-solid fa-trash-can shrink-0" aria-hidden="true"></i>
               <span data-i18n="btn_clear_all">مسح كافة البيانات والبدء من الصفر</span>
             </span>
             <span class="px-2 py-0.5 rounded-full text-[11px] bg-canvas/30 text-negative border border-hairline" data-i18n="badge_irreversible">غير قابل للاسترداد</span>
@@ -1494,13 +1526,16 @@
         </div>
       </div>
 
-      <!-- Technical Privacy & Architecture Specs -->
-      <div class="atlas-card p-6">
-        <h3 class="font-display text-sm font-bold text-ink mb-4 flex items-center gap-2">
-          <i class="fa-solid fa-microchip text-brand-400" aria-hidden="true"></i>
-          <span data-i18n="specs_title">المواصفات التقنية والأمان غير السحابي</span>
-        </h3>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+      <!-- Technical Privacy Specs (Tucked cleanly inside collapsible accordion so non-technical users feel calm) -->
+      <details class="atlas-card p-5 group">
+        <summary class="cursor-pointer list-none flex items-center justify-between text-xs font-bold text-ink select-none py-0.5">
+          <span class="flex items-center gap-2">
+            <i class="fa-solid fa-microchip text-brand-400" aria-hidden="true"></i>
+            <span data-i18n="specs_title">المواصفات التقنية والأمان غير السحابي</span>
+          </span>
+          <i class="fa-solid fa-chevron-down text-subink transition-transform group-open:rotate-180" aria-hidden="true"></i>
+        </summary>
+        <div class="mt-4 pt-4 border-t border-hairline/80 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
           <div class="atlas-well p-4">
             <strong class="text-ink block mb-1" data-i18n="specs_card1_title">محرك التخزين المحلي</strong>
             <p class="text-subink leading-relaxed" data-i18n="specs_card1_desc">IndexedDB (قاعدة بيانات PureTechWalletDB) مع ترحيل ومزامنة تلقائية إلى localStorage.</p>
@@ -1514,11 +1549,11 @@
             <p class="text-subink leading-relaxed" data-i18n="specs_card3_desc">تصدير CSV يتضمن ترميز UTF-8 BOM لظهور الأحرف العربية والإسبانية بشكل سليم في إكسيل.</p>
           </div>
         </div>
-      </div>
+      </details>
     </section>
   </main>
 
-  <!-- Fixed Safe-Area Mobile Quick Log Bar -->
+  <!-- Safe-Area Mobile Quick Log Bar -->
   <div id="mobileQuickBar" class="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-surface/95 backdrop-blur-md border-t border-hairline px-4 py-2.5 flex items-center justify-between gap-2 no-print">
     <button
       type="button"
@@ -1538,40 +1573,40 @@
   <div id="quickLogModal" role="dialog" aria-modal="true" aria-labelledby="quickLogModalTitle" class="modal-backdrop fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden flex items-center justify-center p-4 no-print">
     <div class="atlas-dialog max-w-md w-full p-6 space-y-4 max-h-[90dvh] overflow-y-auto">
       <div class="flex items-start justify-between gap-3">
-        <div>
+        <div class="min-w-0">
           <h3 id="quickLogModalTitle" class="font-display text-base font-bold text-ink" data-i18n="quick_log_title">إضافة معاملة أو أصل جديد</h3>
           <p class="text-xs text-subink mt-0.5" data-i18n="quick_log_sub">اختر نوع القيد للانتقال مباشرة إلى نموذج الإدخال</p>
         </div>
-        <button type="button" data-i18n-aria="aria_close_modal" aria-label="Close" class="close-modal w-9 h-9 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well">
+        <button type="button" data-i18n-aria="aria_close_modal" aria-label="Close" class="close-modal w-9 h-9 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well shrink-0">
           <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
       </div>
       <div class="grid grid-cols-1 gap-2">
-        <button type="button" data-quick-action="income" class="w-full flex items-center justify-between p-3 rounded-xl atlas-well hover:border-[var(--color-border-strong)] text-start transition-colors">
+        <button type="button" data-quick-action="income" class="w-full flex items-center justify-between p-3.5 rounded-xl atlas-well hover:border-[var(--color-border-strong)] text-start transition-colors">
           <span class="flex items-center gap-3 text-xs font-bold text-ink"><i class="fa-solid fa-arrow-trend-up text-positive w-4 text-center" aria-hidden="true"></i><span data-i18n="quick_log_income">مصدر دخل شخصي</span></span>
           <i class="fa-solid fa-chevron-right rtl:rotate-180 text-xs text-subink" aria-hidden="true"></i>
         </button>
-        <button type="button" data-quick-action="expense" class="w-full flex items-center justify-between p-3 rounded-xl atlas-well hover:border-[var(--color-border-strong)] text-start transition-colors">
+        <button type="button" data-quick-action="expense" class="w-full flex items-center justify-between p-3.5 rounded-xl atlas-well hover:border-[var(--color-border-strong)] text-start transition-colors">
           <span class="flex items-center gap-3 text-xs font-bold text-ink"><i class="fa-solid fa-file-invoice-dollar text-negative w-4 text-center" aria-hidden="true"></i><span data-i18n="quick_log_obligation">التزام أو مصروف شهري</span></span>
           <i class="fa-solid fa-chevron-right rtl:rotate-180 text-xs text-subink" aria-hidden="true"></i>
         </button>
-        <button type="button" data-quick-action="asset" class="w-full flex items-center justify-between p-3 rounded-xl atlas-well hover:border-[var(--color-border-strong)] text-start transition-colors">
+        <button type="button" data-quick-action="asset" class="w-full flex items-center justify-between p-3.5 rounded-xl atlas-well hover:border-[var(--color-border-strong)] text-start transition-colors">
           <span class="flex items-center gap-3 text-xs font-bold text-ink"><i class="fa-solid fa-coins text-copper w-4 text-center" aria-hidden="true"></i><span data-i18n="quick_log_asset">أصل مالي / ذهب / عملة</span></span>
           <i class="fa-solid fa-chevron-right rtl:rotate-180 text-xs text-subink" aria-hidden="true"></i>
         </button>
-        <button type="button" data-quick-action="creator" class="w-full flex items-center justify-between p-3 rounded-xl atlas-well hover:border-[var(--color-border-strong)] text-start transition-colors">
+        <button type="button" data-quick-action="creator" class="w-full flex items-center justify-between p-3.5 rounded-xl atlas-well hover:border-[var(--color-border-strong)] text-start transition-colors">
           <span class="flex items-center gap-3 text-xs font-bold text-ink"><i class="fa-solid fa-clapperboard text-brand-400 w-4 text-center" aria-hidden="true"></i><span data-i18n="quick_log_creator">معاملة قناة محتوى</span></span>
           <i class="fa-solid fa-chevron-right rtl:rotate-180 text-xs text-subink" aria-hidden="true"></i>
         </button>
-        <button type="button" data-quick-action="freelance" class="w-full flex items-center justify-between p-3 rounded-xl atlas-well hover:border-[var(--color-border-strong)] text-start transition-colors">
+        <button type="button" data-quick-action="freelance" class="w-full flex items-center justify-between p-3.5 rounded-xl atlas-well hover:border-[var(--color-border-strong)] text-start transition-colors">
           <span class="flex items-center gap-3 text-xs font-bold text-ink"><i class="fa-solid fa-briefcase text-ocean w-4 text-center" aria-hidden="true"></i><span data-i18n="quick_log_freelance">معاملة عمل حر</span></span>
           <i class="fa-solid fa-chevron-right rtl:rotate-180 text-xs text-subink" aria-hidden="true"></i>
         </button>
-        <button type="button" data-quick-action="debt" class="w-full flex items-center justify-between p-3 rounded-xl atlas-well hover:border-[var(--color-border-strong)] text-start transition-colors">
+        <button type="button" data-quick-action="debt" class="w-full flex items-center justify-between p-3.5 rounded-xl atlas-well hover:border-[var(--color-border-strong)] text-start transition-colors">
           <span class="flex items-center gap-3 text-xs font-bold text-ink"><i class="fa-solid fa-hand-holding-dollar text-copper w-4 text-center" aria-hidden="true"></i><span data-i18n="quick_log_debt">دين أو قسط طويل الأجل</span></span>
           <i class="fa-solid fa-chevron-right rtl:rotate-180 text-xs text-subink" aria-hidden="true"></i>
         </button>
-        <button type="button" data-quick-action="goal" class="w-full flex items-center justify-between p-3 rounded-xl atlas-well hover:border-[var(--color-border-strong)] text-start transition-colors">
+        <button type="button" data-quick-action="goal" class="w-full flex items-center justify-between p-3.5 rounded-xl atlas-well hover:border-[var(--color-border-strong)] text-start transition-colors">
           <span class="flex items-center gap-3 text-xs font-bold text-ink"><i class="fa-solid fa-bullseye text-positive w-4 text-center" aria-hidden="true"></i><span data-i18n="quick_log_goal">هدف ادخار جديد</span></span>
           <i class="fa-solid fa-chevron-right rtl:rotate-180 text-xs text-subink" aria-hidden="true"></i>
         </button>
@@ -1582,23 +1617,23 @@
   <!-- 1. Personal Income / Obligation Modal -->
   <div id="txModal" role="dialog" aria-modal="true" aria-labelledby="txModalTitle" class="modal-backdrop fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4 no-print">
     <div class="atlas-dialog max-w-md w-full p-6 space-y-4 max-h-[90dvh] overflow-y-auto">
-      <div class="flex items-center justify-between">
+      <div class="flex items-center justify-between gap-2">
         <h3 id="txModalTitle" class="font-display text-base font-bold text-ink">إضافة بند مالي</h3>
         <button type="button" data-i18n-aria="aria_close_modal" aria-label="Close" class="close-modal w-9 h-9 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well">
           <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
       </div>
       <form id="txForm" class="space-y-3.5">
-        <input type="hidden" id="txType" />
-        <input type="hidden" id="txEditId" />
+        <input type="hidden" id="txType" name="tx_type" />
+        <input type="hidden" id="txEditId" name="tx_edit_id" />
         <div>
           <label for="txTitleInput" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_tx_title">البيان / العنوان</label>
-          <input type="text" id="txTitleInput" data-i18n-placeholder="placeholder_tx_title" required class="w-full atlas-input px-3 py-2 text-sm" placeholder="مثال: راتب شركة التكنولوجيا / إيجار الشقة" />
+          <input type="text" id="txTitleInput" name="tx_title" autocomplete="off" data-i18n-placeholder="placeholder_tx_title" required class="w-full atlas-input px-3 py-2 text-sm" placeholder="مثال: راتب شركة التكنولوجيا / إيجار الشقة" />
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label for="txCurrencySelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_tx_currency">عملة المعاملة:</label>
-            <select id="txCurrencySelect" class="w-full atlas-input px-3 py-2 text-sm">
+            <select id="txCurrencySelect" name="tx_currency" class="w-full atlas-input px-3 py-2 text-sm">
               <option value="BASE" id="txCurrencyBaseOpt">الأساسية</option>
               <option value="USD">USD ($)</option>
               <option value="EUR">EUR (€)</option>
@@ -1606,14 +1641,14 @@
           </div>
           <div>
             <label for="txAmountInput" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_tx_amount">المبلغ</label>
-            <input type="number" step="0.01" min="0.01" id="txAmountInput" inputmode="decimal" required class="w-full atlas-input px-3 py-2 text-sm font-mono" placeholder="0.00" />
+            <input type="number" step="0.01" min="0.01" id="txAmountInput" name="tx_amount" autocomplete="off" inputmode="decimal" required class="w-full atlas-input px-3 py-2 text-sm font-mono" placeholder="0.00" />
           </div>
           <div>
             <label for="txDateInput" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_tx_date">التاريخ</label>
-            <input type="date" id="txDateInput" required class="w-full atlas-input px-3 py-2 text-sm font-mono" />
+            <input type="date" id="txDateInput" name="tx_date" autocomplete="off" required class="w-full atlas-input px-3 py-2 text-sm font-mono" />
           </div>
         </div>
-        <div id="txConversionInfo" class="hidden text-xs font-mono text-brand-400 bg-well px-3 py-2 rounded-xl border border-hairline">
+        <div id="txConversionInfo" class="hidden text-xs font-mono text-brand-400 bg-well px-3 py-2 rounded-xl">
           <span data-i18n="currency_converted_info">يعادل بالعملة الأساسية:</span>
           <strong id="txConvertedVal" class="font-bold"></strong>
         </div>
@@ -1622,9 +1657,9 @@
             <label for="txCategorySelect" class="block text-xs font-medium text-subink" data-i18n="modal_tx_category">التصنيف</label>
             <button type="button" id="btnToggleNewPersonalCat" class="text-xs text-brand-400 hover:underline font-bold" data-i18n="btn_add_custom_cat">إضافة تصنيف مخصص</button>
           </div>
-          <select id="txCategorySelect" class="w-full atlas-input px-3 py-2 text-sm mb-2"></select>
+          <select id="txCategorySelect" name="tx_category" class="w-full atlas-input px-3 py-2 text-sm mb-2"></select>
           <div id="newPersonalCatBox" class="hidden flex gap-2">
-            <input type="text" id="newPersonalCatInput" data-i18n-placeholder="custom_cat_placeholder" aria-label="Custom category name" class="flex-1 atlas-input px-3 py-1.5 text-xs" placeholder="اسم تصنيف جديد…" />
+            <input type="text" id="newPersonalCatInput" name="new_personal_cat" autocomplete="off" data-i18n-placeholder="custom_cat_placeholder" aria-label="Custom category name" class="flex-1 atlas-input px-3 py-1.5 text-xs" placeholder="اسم تصنيف جديد…" />
             <button type="button" id="btnSavePersonalCat" class="px-3 py-1.5 rounded-lg atlas-btn-primary text-xs font-bold" data-i18n="btn_save">حفظ</button>
           </div>
         </div>
@@ -1639,21 +1674,21 @@
   <!-- 2. Asset Modal -->
   <div id="assetModal" role="dialog" aria-modal="true" aria-labelledby="assetModalTitle" class="modal-backdrop fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4 no-print">
     <div class="atlas-dialog max-w-md w-full p-6 space-y-4 max-h-[90dvh] overflow-y-auto">
-      <div class="flex items-center justify-between">
+      <div class="flex items-center justify-between gap-2">
         <h3 id="assetModalTitle" class="font-display text-base font-bold text-ink" data-i18n="modal_asset_title">تسجيل أصل استثماري</h3>
         <button type="button" data-i18n-aria="aria_close_modal" aria-label="Close" class="close-modal w-9 h-9 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well">
           <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
       </div>
       <form id="assetForm" class="space-y-3.5">
-        <input type="hidden" id="assetEditId" />
+        <input type="hidden" id="assetEditId" name="asset_edit_id" />
         <div>
           <label for="assetNameInput" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_asset_name">اسم الأصل / البند</label>
-          <input type="text" id="assetNameInput" data-i18n-placeholder="placeholder_asset_name" required class="w-full atlas-input px-3 py-2 text-sm" placeholder="مثال: سبيكة ذهب 50ج / 2000 دولار / أسهم آبل" />
+          <input type="text" id="assetNameInput" name="asset_name" autocomplete="off" data-i18n-placeholder="placeholder_asset_name" required class="w-full atlas-input px-3 py-2 text-sm" placeholder="مثال: سبيكة ذهب 50ج / 2000 دولار / أسهم آبل" />
         </div>
         <div>
           <label for="assetCategorySelect" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_asset_cat">نوع الأصل</label>
-          <select id="assetCategorySelect" class="w-full atlas-input px-3 py-2 text-sm">
+          <select id="assetCategorySelect" name="asset_category" class="w-full atlas-input px-3 py-2 text-sm">
             <option value="usd" data-i18n="asset_opt_usd">عملات أجنبية (USD)</option>
             <option value="eur" data-i18n="asset_opt_eur">عملات أجنبية (EUR)</option>
             <option value="gold" data-i18n="asset_opt_gold">ذهب وسبائك (جرام)</option>
@@ -1664,7 +1699,7 @@
         </div>
         <div id="goldKaratBox" class="hidden">
           <label for="assetGoldKaratSelect" class="block text-xs font-medium text-copper mb-1" data-i18n="gold_karat">عيار الذهب</label>
-          <select id="assetGoldKaratSelect" class="w-full atlas-input px-3 py-2 text-sm text-copper font-bold">
+          <select id="assetGoldKaratSelect" name="gold_karat" class="w-full atlas-input px-3 py-2 text-sm text-copper font-bold">
             <option value="24k" data-i18n="gold_24k">عيار 24 (ذهب نقي 99.9%)</option>
             <option value="21k" data-i18n="gold_21k">عيار 21 (المعيار المصري والعربي 87.5%)</option>
             <option value="18k" data-i18n="gold_18k">عيار 18 (مشغولات ومجوهرات 75.0%)</option>
@@ -1673,16 +1708,16 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label for="assetQtyInput" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_asset_qty">الكمية / الوزن بالجرام / الأسهم</label>
-            <input type="number" step="0.01" min="0.01" id="assetQtyInput" inputmode="decimal" required class="w-full atlas-input px-3 py-2 text-sm font-mono" placeholder="0" />
+            <input type="number" step="0.01" min="0.01" id="assetQtyInput" name="asset_qty" autocomplete="off" inputmode="decimal" required class="w-full atlas-input px-3 py-2 text-sm font-mono" placeholder="0" />
           </div>
           <div>
             <label for="assetUnitPriceInput" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_asset_unit_price">سعر الوحدة بالعملة الأساسية</label>
-            <input type="number" step="0.01" min="0" id="assetUnitPriceInput" inputmode="decimal" required class="w-full atlas-input px-3 py-2 text-sm font-mono" placeholder="0.00" />
+            <input type="number" step="0.01" min="0" id="assetUnitPriceInput" name="asset_unit_price" autocomplete="off" inputmode="decimal" required class="w-full atlas-input px-3 py-2 text-sm font-mono" placeholder="0.00" />
           </div>
         </div>
         <div>
           <label for="assetPurchasePriceInput" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_asset_purchase_price">تكلفة الشراء الأصلية (اختياري)</label>
-          <input type="number" step="0.01" min="0" id="assetPurchasePriceInput" inputmode="decimal" data-i18n-placeholder="placeholder_purchase_price" class="w-full atlas-input px-3 py-2 text-sm font-mono" placeholder="نفس سعر الوحدة إذا ترك فارغاً" />
+          <input type="number" step="0.01" min="0" id="assetPurchasePriceInput" name="asset_purchase_price" autocomplete="off" inputmode="decimal" data-i18n-placeholder="placeholder_purchase_price" class="w-full atlas-input px-3 py-2 text-sm font-mono" placeholder="نفس سعر الوحدة إذا ترك فارغاً" />
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" class="close-modal px-4 py-2 rounded-xl bg-well text-ink border border-hairline text-xs font-bold" data-i18n="btn_cancel">إلغاء</button>
@@ -1695,17 +1730,17 @@
   <!-- 3. Channel Modal -->
   <div id="channelModal" role="dialog" aria-modal="true" aria-labelledby="channelModalTitle" class="modal-backdrop fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4 no-print">
     <div class="atlas-dialog max-w-md w-full p-6 space-y-4 max-h-[90dvh] overflow-y-auto">
-      <div class="flex items-center justify-between">
+      <div class="flex items-center justify-between gap-2">
         <h3 id="channelModalTitle" class="font-display text-base font-bold text-ink" data-i18n="modal_channel_title">إضافة قناة / منصة جديدة</h3>
         <button type="button" data-i18n-aria="aria_close_modal" aria-label="Close" class="close-modal w-9 h-9 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well">
           <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
       </div>
       <form id="channelForm" class="space-y-3.5">
-        <input type="hidden" id="channelEditId" />
+        <input type="hidden" id="channelEditId" name="channel_edit_id" />
         <div>
           <label for="channelPlatformSelect" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_channel_platform">المنصة</label>
-          <select id="channelPlatformSelect" class="w-full atlas-input px-3 py-2 text-sm">
+          <select id="channelPlatformSelect" name="channel_platform" class="w-full atlas-input px-3 py-2 text-sm">
             <option value="youtube">YouTube</option>
             <option value="tiktok">TikTok</option>
             <option value="instagram">Instagram</option>
@@ -1718,7 +1753,7 @@
         </div>
         <div>
           <label for="channelNameInput" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_channel_name">اسم الحساب / المعرف (@handle)</label>
-          <input type="text" id="channelNameInput" data-i18n-placeholder="placeholder_channel_name" required class="w-full atlas-input px-3 py-2 text-sm" placeholder="مثال: @PureTechTutorials" />
+          <input type="text" id="channelNameInput" name="channel_name" autocomplete="off" spellcheck="false" data-i18n-placeholder="placeholder_channel_name" required class="w-full atlas-input px-3 py-2 text-sm" placeholder="مثال: @PureTechTutorials" />
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" class="close-modal px-4 py-2 rounded-xl bg-well text-ink border border-hairline text-xs font-bold" data-i18n="btn_cancel">إلغاء</button>
@@ -1731,22 +1766,22 @@
   <!-- 4. Creator Transaction Modal -->
   <div id="creatorTxModal" role="dialog" aria-modal="true" aria-labelledby="creatorTxModalTitle" class="modal-backdrop fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4 no-print">
     <div class="atlas-dialog max-w-md w-full p-6 space-y-4 max-h-[90dvh] overflow-y-auto">
-      <div class="flex items-center justify-between">
+      <div class="flex items-center justify-between gap-2">
         <h3 id="creatorTxModalTitle" class="font-display text-base font-bold text-ink" data-i18n="modal_creator_tx_title">تسجيل معاملة في قناة محتوى</h3>
         <button type="button" data-i18n-aria="aria_close_modal" aria-label="Close" class="close-modal w-9 h-9 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well">
           <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
       </div>
       <form id="creatorTxForm" class="space-y-3.5">
-        <input type="hidden" id="creatorTxEditId" />
+        <input type="hidden" id="creatorTxEditId" name="creator_tx_edit_id" />
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label for="creatorTxChannelSelect" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_channel_select">اختر القناة</label>
-            <select id="creatorTxChannelSelect" required class="w-full atlas-input px-3 py-2 text-sm"></select>
+            <select id="creatorTxChannelSelect" name="creator_channel" required class="w-full atlas-input px-3 py-2 text-sm"></select>
           </div>
           <div>
             <label for="creatorTxFlowSelect" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_creator_flow">نوع التدفق</label>
-            <select id="creatorTxFlowSelect" class="w-full atlas-input px-3 py-2 text-sm">
+            <select id="creatorTxFlowSelect" name="creator_flow" class="w-full atlas-input px-3 py-2 text-sm">
               <option value="revenue" data-i18n="opt_revenue">إيراد للقناة (+)</option>
               <option value="expense" data-i18n="opt_expense">تكلفة إنتاج (-)</option>
             </select>
@@ -1754,16 +1789,16 @@
         </div>
         <div>
           <label for="creatorTxCatSelect" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_tx_category">التصنيف</label>
-          <select id="creatorTxCatSelect" class="w-full atlas-input px-3 py-2 text-sm"></select>
+          <select id="creatorTxCatSelect" name="creator_category" class="w-full atlas-input px-3 py-2 text-sm"></select>
         </div>
         <div>
           <label for="creatorTxTitleInput" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_tx_title">البيان / العنوان</label>
-          <input type="text" id="creatorTxTitleInput" data-i18n-placeholder="placeholder_creator_tx" required class="w-full atlas-input px-3 py-2 text-sm" placeholder="مثال: رعاية إعلانية للحلقة 12" />
+          <input type="text" id="creatorTxTitleInput" name="creator_title" autocomplete="off" data-i18n-placeholder="placeholder_creator_tx" required class="w-full atlas-input px-3 py-2 text-sm" placeholder="مثال: رعاية إعلانية للحلقة 12" />
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label for="creatorTxCurrencySelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_tx_currency">عملة المعاملة:</label>
-            <select id="creatorTxCurrencySelect" class="w-full atlas-input px-3 py-2 text-sm">
+            <select id="creatorTxCurrencySelect" name="creator_currency" class="w-full atlas-input px-3 py-2 text-sm">
               <option value="BASE" id="creatorCurrencyBaseOpt">الأساسية</option>
               <option value="USD">USD ($)</option>
               <option value="EUR">EUR (€)</option>
@@ -1771,21 +1806,21 @@
           </div>
           <div>
             <label for="creatorTxAmountInput" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_tx_amount">المبلغ</label>
-            <input type="number" step="0.01" min="0.01" id="creatorTxAmountInput" inputmode="decimal" required class="w-full atlas-input px-3 py-2 text-sm font-mono" placeholder="0.00" />
+            <input type="number" step="0.01" min="0.01" id="creatorTxAmountInput" name="creator_amount" autocomplete="off" inputmode="decimal" required class="w-full atlas-input px-3 py-2 text-sm font-mono" placeholder="0.00" />
           </div>
           <div>
             <label for="creatorTxDateInput" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_tx_date">التاريخ</label>
-            <input type="date" id="creatorTxDateInput" required class="w-full atlas-input px-3 py-2 text-sm font-mono" />
+            <input type="date" id="creatorTxDateInput" name="creator_date" autocomplete="off" required class="w-full atlas-input px-3 py-2 text-sm font-mono" />
           </div>
         </div>
         <div>
           <label for="creatorTxStatusSelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_tx_status">حالة الدفعة:</label>
-          <select id="creatorTxStatusSelect" class="w-full atlas-input px-3 py-2 text-sm">
+          <select id="creatorTxStatusSelect" name="creator_status" class="w-full atlas-input px-3 py-2 text-sm">
             <option value="paid" data-i18n="opt_paid_received">تم الاستلام (مقبوض)</option>
             <option value="pending" data-i18n="opt_pending_receivable">مستحق / قيد التحصيل</option>
           </select>
         </div>
-        <div id="creatorConversionInfo" class="hidden text-xs font-mono text-brand-400 bg-well px-3 py-2 rounded-xl border border-hairline">
+        <div id="creatorConversionInfo" class="hidden text-xs font-mono text-brand-400 bg-well px-3 py-2 rounded-xl">
           <span data-i18n="currency_converted_info">يعادل بالعملة الأساسية:</span>
           <strong id="creatorConvertedVal" class="font-bold"></strong>
         </div>
@@ -1800,35 +1835,35 @@
   <!-- 5. Freelance Transaction Modal -->
   <div id="freelanceTxModal" role="dialog" aria-modal="true" aria-labelledby="flTxModalTitle" class="modal-backdrop fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4 no-print">
     <div class="atlas-dialog max-w-md w-full p-6 space-y-4 max-h-[90dvh] overflow-y-auto">
-      <div class="flex items-center justify-between">
+      <div class="flex items-center justify-between gap-2">
         <h3 id="flTxModalTitle" class="font-display text-base font-bold text-ink" data-i18n="modal_fl_tx_title">تسجيل عملية في مساحة العمل الحر</h3>
         <button type="button" data-i18n-aria="aria_close_modal" aria-label="Close" class="close-modal w-9 h-9 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well">
           <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
       </div>
       <form id="freelanceTxForm" class="space-y-3.5">
-        <input type="hidden" id="flTxEditId" />
+        <input type="hidden" id="flTxEditId" name="fl_tx_edit_id" />
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label for="flTxFlowSelect" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_creator_flow">نوع التدفق</label>
-            <select id="flTxFlowSelect" class="w-full atlas-input px-3 py-2 text-sm">
+            <select id="flTxFlowSelect" name="fl_flow" class="w-full atlas-input px-3 py-2 text-sm">
               <option value="income" data-i18n="opt_fl_income">دفعة من عميل / مشروع (+)</option>
               <option value="expense" data-i18n="opt_fl_expense">اشتراك أداة / سيرفر (-)</option>
             </select>
           </div>
           <div>
             <label for="flTxCategorySelect" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_tx_category">التصنيف</label>
-            <select id="flTxCategorySelect" class="w-full atlas-input px-3 py-2 text-sm"></select>
+            <select id="flTxCategorySelect" name="fl_category" class="w-full atlas-input px-3 py-2 text-sm"></select>
           </div>
         </div>
         <div>
           <label for="flTxTitleInput" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_fl_project_title">المشروع / العميل / البيان</label>
-          <input type="text" id="flTxTitleInput" data-i18n-placeholder="placeholder_fl_tx" required class="w-full atlas-input px-3 py-2 text-sm" placeholder="مثال: تسليم موقع متجر إلكتروني المرحلة 1" />
+          <input type="text" id="flTxTitleInput" name="fl_title" autocomplete="off" data-i18n-placeholder="placeholder_fl_tx" required class="w-full atlas-input px-3 py-2 text-sm" placeholder="مثال: تسليم موقع متجر إلكتروني المرحلة 1" />
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label for="flTxCurrencySelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_tx_currency">عملة المعاملة:</label>
-            <select id="flTxCurrencySelect" class="w-full atlas-input px-3 py-2 text-sm">
+            <select id="flTxCurrencySelect" name="fl_currency" class="w-full atlas-input px-3 py-2 text-sm">
               <option value="BASE" id="flCurrencyBaseOpt">الأساسية</option>
               <option value="USD">USD ($)</option>
               <option value="EUR">EUR (€)</option>
@@ -1836,21 +1871,21 @@
           </div>
           <div>
             <label for="flTxAmountInput" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_tx_amount">المبلغ</label>
-            <input type="number" step="0.01" min="0.01" id="flTxAmountInput" inputmode="decimal" required class="w-full atlas-input px-3 py-2 text-sm font-mono" placeholder="0.00" />
+            <input type="number" step="0.01" min="0.01" id="flTxAmountInput" name="fl_amount" autocomplete="off" inputmode="decimal" required class="w-full atlas-input px-3 py-2 text-sm font-mono" placeholder="0.00" />
           </div>
           <div>
             <label for="flTxDateInput" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_tx_date">التاريخ</label>
-            <input type="date" id="flTxDateInput" required class="w-full atlas-input px-3 py-2 text-sm font-mono" />
+            <input type="date" id="flTxDateInput" name="fl_date" autocomplete="off" required class="w-full atlas-input px-3 py-2 text-sm font-mono" />
           </div>
         </div>
         <div>
           <label for="flTxStatusSelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_tx_status">حالة الدفعة:</label>
-          <select id="flTxStatusSelect" class="w-full atlas-input px-3 py-2 text-sm">
+          <select id="flTxStatusSelect" name="fl_status" class="w-full atlas-input px-3 py-2 text-sm">
             <option value="paid" data-i18n="opt_paid_received">تم الاستلام (مقبوض)</option>
             <option value="pending" data-i18n="opt_pending_receivable">مستحق / قيد التحصيل</option>
           </select>
         </div>
-        <div id="flConversionInfo" class="hidden text-xs font-mono text-ocean bg-well px-3 py-2 rounded-xl border border-hairline">
+        <div id="flConversionInfo" class="hidden text-xs font-mono text-ocean bg-well px-3 py-2 rounded-xl">
           <span data-i18n="currency_converted_info">يعادل بالعملة الأساسية:</span>
           <strong id="flConvertedVal" class="font-bold"></strong>
         </div>
@@ -1865,7 +1900,7 @@
   <!-- 6. Monthly Budget Configuration Modal -->
   <div id="budgetModal" role="dialog" aria-modal="true" aria-labelledby="budgetModalTitle" class="modal-backdrop fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4 no-print">
     <div class="atlas-dialog max-w-sm w-full p-6 space-y-4">
-      <div class="flex items-center justify-between">
+      <div class="flex items-center justify-between gap-2">
         <h3 id="budgetModalTitle" class="font-display text-base font-bold text-ink" data-i18n="budget_title">سقف الميزانية التقديرية للشهر</h3>
         <button type="button" data-i18n-aria="aria_close_modal" aria-label="Close" class="close-modal w-9 h-9 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well">
           <i class="fa-solid fa-xmark" aria-hidden="true"></i>
@@ -1875,12 +1910,12 @@
         <div>
           <label for="budgetLimitInput" class="block text-xs font-medium text-subink mb-1" data-i18n="budget_limit">الحد الأقصى</label>
           <div class="flex items-center gap-2">
-            <input type="number" step="10" min="0" id="budgetLimitInput" inputmode="decimal" required class="flex-1 atlas-input px-3 py-2 text-sm font-mono" placeholder="20000" />
-            <span class="curr-tag text-xs text-subink font-bold">EGP</span>
+            <input type="number" step="10" min="0" id="budgetLimitInput" name="budget_limit" autocomplete="off" inputmode="decimal" required class="flex-1 atlas-input px-3 py-2 text-sm font-mono" placeholder="20000" />
+            <span translate="no" class="curr-tag text-xs text-subink font-bold">EGP</span>
           </div>
         </div>
         <label class="flex items-center gap-2.5 cursor-pointer select-none">
-          <input type="checkbox" id="budgetEnabledToggle" class="w-4 h-4 rounded border-hairline accent-[var(--color-primary-solid)]" checked />
+          <input type="checkbox" id="budgetEnabledToggle" name="budget_enabled" class="w-4 h-4 rounded accent-[var(--color-primary-solid)]" checked />
           <span class="text-xs text-ink font-medium" data-i18n="budget_enable_alerts">تفعيل متابعة الميزانية والتنبيهات</span>
         </label>
         <div class="flex justify-end gap-2 pt-2">
@@ -1894,52 +1929,52 @@
   <!-- 7. Debt & Installment Modal -->
   <div id="debtModal" role="dialog" aria-modal="true" aria-labelledby="debtModalTitle" class="modal-backdrop fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4 no-print">
     <div class="atlas-dialog max-w-md w-full p-6 space-y-4 max-h-[90dvh] overflow-y-auto">
-      <div class="flex items-center justify-between">
+      <div class="flex items-center justify-between gap-2">
         <h3 id="debtModalTitle" class="font-display text-base font-bold text-ink" data-i18n="modal_debt_title">تسجيل دين أو قسط طويل الأجل</h3>
         <button type="button" data-i18n-aria="aria_close_modal" aria-label="Close" class="close-modal w-9 h-9 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well">
           <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
       </div>
       <form id="debtForm" class="space-y-3.5">
-        <input type="hidden" id="debtEditId" />
+        <input type="hidden" id="debtEditId" name="debt_edit_id" />
         <div>
           <label for="debtDirectionSelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_debt_direction">نوع الالتزام المالي</label>
-          <select id="debtDirectionSelect" class="w-full atlas-input px-3 py-2 text-sm">
+          <select id="debtDirectionSelect" name="debt_direction" class="w-full atlas-input px-3 py-2 text-sm">
             <option value="owed_by_me" data-i18n="debt_owed_by_me">ديون وأقساط عليك (-)</option>
             <option value="owed_to_me" data-i18n="debt_owed_to_me">ديون ومستحقات لك (+)</option>
           </select>
         </div>
         <div>
           <label for="debtTitleInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_debt_title">البيان / اسم الدين أو القسط</label>
-          <input type="text" id="debtTitleInput" data-i18n-placeholder="placeholder_debt_title" required class="w-full atlas-input px-3 py-2 text-sm" placeholder="مثال: قرض سيارة / مستحقات عميل" />
+          <input type="text" id="debtTitleInput" name="debt_title" autocomplete="off" data-i18n-placeholder="placeholder_debt_title" required class="w-full atlas-input px-3 py-2 text-sm" placeholder="مثال: قرض سيارة / مستحقات عميل" />
         </div>
         <div>
           <label for="debtPartyInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_debt_party">الجهة / الشخص (اختياري)</label>
-          <input type="text" id="debtPartyInput" data-i18n-placeholder="placeholder_debt_party" class="w-full atlas-input px-3 py-2 text-sm" placeholder="مثال: البنك الأهلي / شركة النور" />
+          <input type="text" id="debtPartyInput" name="debt_party" autocomplete="off" data-i18n-placeholder="placeholder_debt_party" class="w-full atlas-input px-3 py-2 text-sm" placeholder="مثال: البنك الأهلي / شركة النور" />
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label for="debtTotalInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_total_debt">إجمالي المبلغ الكلي</label>
-            <input type="number" step="0.01" min="0.01" id="debtTotalInput" inputmode="decimal" required class="w-full atlas-input px-3 py-2 text-sm font-mono" placeholder="0" />
+            <input type="number" step="0.01" min="0.01" id="debtTotalInput" name="debt_total" autocomplete="off" inputmode="decimal" required class="w-full atlas-input px-3 py-2 text-sm font-mono" placeholder="0" />
           </div>
           <div>
             <label for="debtPaidInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_paid_amount">المبلغ المدفوع حتى الآن</label>
-            <input type="number" step="0.01" min="0" id="debtPaidInput" inputmode="decimal" value="0" class="w-full atlas-input px-3 py-2 text-sm font-mono" placeholder="0" />
+            <input type="number" step="0.01" min="0" id="debtPaidInput" name="debt_paid" autocomplete="off" inputmode="decimal" value="0" class="w-full atlas-input px-3 py-2 text-sm font-mono" placeholder="0" />
           </div>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label for="debtTotalInstInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_total_installments">إجمالي عدد الأقساط</label>
-            <input type="number" min="1" id="debtTotalInstInput" inputmode="numeric" value="1" required class="w-full atlas-input px-3 py-2 text-sm font-mono" />
+            <input type="number" min="1" id="debtTotalInstInput" name="debt_total_inst" autocomplete="off" inputmode="numeric" value="1" required class="w-full atlas-input px-3 py-2 text-sm font-mono" />
           </div>
           <div>
             <label for="debtPaidInstInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_paid_installments">الأقساط المدفوعة</label>
-            <input type="number" min="0" id="debtPaidInstInput" inputmode="numeric" value="0" class="w-full atlas-input px-3 py-2 text-sm font-mono" />
+            <input type="number" min="0" id="debtPaidInstInput" name="debt_paid_inst" autocomplete="off" inputmode="numeric" value="0" class="w-full atlas-input px-3 py-2 text-sm font-mono" />
           </div>
         </div>
         <div>
           <label for="debtDueDateInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_due_date">تاريخ الاستحقاق النهائي</label>
-          <input type="date" id="debtDueDateInput" class="w-full atlas-input px-3 py-2 text-sm font-mono" />
+          <input type="date" id="debtDueDateInput" name="debt_due_date" autocomplete="off" class="w-full atlas-input px-3 py-2 text-sm font-mono" />
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" class="close-modal px-4 py-2 rounded-xl bg-well text-ink border border-hairline text-xs font-bold" data-i18n="btn_cancel">إلغاء</button>
@@ -1952,31 +1987,31 @@
   <!-- 8. Savings Goal Modal -->
   <div id="goalModal" role="dialog" aria-modal="true" aria-labelledby="goalModalTitle" class="modal-backdrop fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4 no-print">
     <div class="atlas-dialog max-w-md w-full p-6 space-y-4 max-h-[90dvh] overflow-y-auto">
-      <div class="flex items-center justify-between">
+      <div class="flex items-center justify-between gap-2">
         <h3 id="goalModalTitle" class="font-display text-base font-bold text-ink" data-i18n="modal_goal_title">هدف ادخار جديد</h3>
         <button type="button" data-i18n-aria="aria_close_modal" aria-label="Close" class="close-modal w-9 h-9 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well">
           <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
       </div>
       <form id="goalForm" class="space-y-3.5">
-        <input type="hidden" id="goalEditId" />
+        <input type="hidden" id="goalEditId" name="goal_edit_id" />
         <div>
           <label for="goalTitleInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_goal_title">اسم الهدف المالي</label>
-          <input type="text" id="goalTitleInput" data-i18n-placeholder="placeholder_goal_title" required class="w-full atlas-input px-3 py-2 text-sm" placeholder="مثال: صندوق طوارئ 6 أشهر" />
+          <input type="text" id="goalTitleInput" name="goal_title" autocomplete="off" data-i18n-placeholder="placeholder_goal_title" required class="w-full atlas-input px-3 py-2 text-sm" placeholder="مثال: صندوق طوارئ 6 أشهر" />
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label for="goalTargetInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_goal_target">المبلغ المستهدف</label>
-            <input type="number" step="0.01" min="0.01" id="goalTargetInput" inputmode="decimal" required class="w-full atlas-input px-3 py-2 text-sm font-mono" placeholder="0" />
+            <input type="number" step="0.01" min="0.01" id="goalTargetInput" name="goal_target" autocomplete="off" inputmode="decimal" required class="w-full atlas-input px-3 py-2 text-sm font-mono" placeholder="0" />
           </div>
           <div>
             <label for="goalSavedInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_goal_saved">المدخر حتى الآن</label>
-            <input type="number" step="0.01" min="0" id="goalSavedInput" inputmode="decimal" value="0" class="w-full atlas-input px-3 py-2 text-sm font-mono" placeholder="0" />
+            <input type="number" step="0.01" min="0" id="goalSavedInput" name="goal_saved" autocomplete="off" inputmode="decimal" value="0" class="w-full atlas-input px-3 py-2 text-sm font-mono" placeholder="0" />
           </div>
         </div>
         <div>
           <label for="goalDateInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_goal_date">التاريخ المستهدف (اختياري)</label>
-          <input type="date" id="goalDateInput" class="w-full atlas-input px-3 py-2 text-sm font-mono" />
+          <input type="date" id="goalDateInput" name="goal_date" autocomplete="off" class="w-full atlas-input px-3 py-2 text-sm font-mono" />
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" class="close-modal px-4 py-2 rounded-xl bg-well text-ink border border-hairline text-xs font-bold" data-i18n="btn_cancel">إلغاء</button>
@@ -1989,30 +2024,30 @@
   <!-- 9. Freelance Project Add/Edit Modal -->
   <div id="projectModal" role="dialog" aria-modal="true" aria-labelledby="projectModalTitle" class="modal-backdrop fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4 no-print">
     <div class="atlas-dialog max-w-md w-full p-6 space-y-4 max-h-[90dvh] overflow-y-auto">
-      <div class="flex items-center justify-between">
+      <div class="flex items-center justify-between gap-2">
         <h3 id="projectModalTitle" class="font-display text-base font-bold text-ink" data-i18n="modal_project_title">إضافة مشروع عمل حر جديد</h3>
         <button type="button" data-i18n-aria="aria_close_modal" aria-label="Close" class="close-modal w-9 h-9 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well">
           <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
       </div>
       <form id="projectForm" class="space-y-3.5">
-        <input type="hidden" id="projectEditId" />
+        <input type="hidden" id="projectEditId" name="project_edit_id" />
         <div>
           <label for="projectTitleInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_project_name">اسم المشروع / العميل</label>
-          <input type="text" id="projectTitleInput" data-i18n-placeholder="placeholder_project_name" required class="w-full atlas-input px-3 py-2 text-sm" placeholder="مثال: تطوير منصة حجوزات فندقية" />
+          <input type="text" id="projectTitleInput" name="project_title" autocomplete="off" data-i18n-placeholder="placeholder_project_name" required class="w-full atlas-input px-3 py-2 text-sm" placeholder="مثال: تطوير منصة حجوزات فندقية" />
         </div>
         <div>
           <label for="projectDescInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_project_desc">وصف نطاق المشروع (اختياري)</label>
-          <textarea id="projectDescInput" rows="2" data-i18n-placeholder="placeholder_project_desc" class="w-full atlas-input px-3 py-2 text-sm" placeholder="تفاصيل المراحل والتسليمات…"></textarea>
+          <textarea id="projectDescInput" name="project_desc" autocomplete="off" rows="2" data-i18n-placeholder="placeholder_project_desc" class="w-full atlas-input px-3 py-2 text-sm" placeholder="تفاصيل المراحل والتسليمات…"></textarea>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label for="projectAgreedInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_agreed_price">المبلغ المتفق عليه</label>
-            <input type="number" step="0.01" min="0.01" id="projectAgreedInput" inputmode="decimal" required class="w-full atlas-input px-3 py-2 text-sm font-mono" placeholder="1000" />
+            <input type="number" step="0.01" min="0.01" id="projectAgreedInput" name="project_agreed" autocomplete="off" inputmode="decimal" required class="w-full atlas-input px-3 py-2 text-sm font-mono" placeholder="1000" />
           </div>
           <div>
             <label for="projectCurrencySelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_project_currency">عملة العقد</label>
-            <select id="projectCurrencySelect" class="w-full atlas-input px-3 py-2 text-sm">
+            <select id="projectCurrencySelect" name="project_currency" class="w-full atlas-input px-3 py-2 text-sm">
               <option value="BASE" id="projectCurrencyBaseOpt">الأساسية</option>
               <option value="USD">USD ($)</option>
               <option value="EUR">EUR (€)</option>
@@ -2030,40 +2065,40 @@
   <!-- 10. Freelance Milestone Payment Modal -->
   <div id="projectPaymentModal" role="dialog" aria-modal="true" aria-labelledby="pmtModalTitle" class="modal-backdrop fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4 no-print">
     <div class="atlas-dialog max-w-md w-full p-6 space-y-4 max-h-[90dvh] overflow-y-auto">
-      <div class="flex items-center justify-between">
-        <div>
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0">
           <h3 id="pmtModalTitle" class="font-display text-base font-bold text-ink" data-i18n="modal_payment_title">تسجيل دفعة مرحلية جديدة</h3>
-          <p id="pmtProjectSummary" class="text-xs text-copper font-mono font-bold mt-0.5"></p>
+          <p id="pmtProjectSummary" class="text-xs text-copper font-mono font-bold mt-0.5 truncate"></p>
         </div>
-        <button type="button" data-i18n-aria="aria_close_modal" aria-label="Close" class="close-modal w-9 h-9 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well">
+        <button type="button" data-i18n-aria="aria_close_modal" aria-label="Close" class="close-modal w-9 h-9 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well shrink-0">
           <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
       </div>
       <form id="projectPaymentForm" class="space-y-3.5">
-        <input type="hidden" id="pmtProjectId" />
+        <input type="hidden" id="pmtProjectId" name="pmt_project_id" />
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label for="pmtAmountInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_payment_amount">المبلغ المستلم (بعملة الدفعة)</label>
-            <input type="number" step="0.01" min="0.01" id="pmtAmountInput" inputmode="decimal" required class="w-full atlas-input px-3 py-2 text-sm font-mono" placeholder="0.00" />
+            <input type="number" step="0.01" min="0.01" id="pmtAmountInput" name="pmt_amount" autocomplete="off" inputmode="decimal" required class="w-full atlas-input px-3 py-2 text-sm font-mono" placeholder="0.00" />
           </div>
           <div>
             <label for="pmtCurrencySelect" class="block text-xs font-medium text-subink mb-1" data-i18n="label_tx_currency">عملة المعاملة:</label>
-            <select id="pmtCurrencySelect" class="w-full atlas-input px-3 py-2 text-sm">
+            <select id="pmtCurrencySelect" name="pmt_currency" class="w-full atlas-input px-3 py-2 text-sm">
               <option value="BASE" id="pmtCurrencyBaseOpt">الأساسية</option>
               <option value="USD">USD ($)</option>
               <option value="EUR">EUR (€)</option>
             </select>
           </div>
         </div>
-        <div id="pmtRatePreview" class="hidden text-xs font-mono text-brand-400 bg-well px-3 py-2 rounded-xl border border-hairline"></div>
+        <div id="pmtRatePreview" class="hidden text-xs font-mono text-brand-400 bg-well px-3 py-2 rounded-xl"></div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label for="pmtDateInput" class="block text-xs font-medium text-subink mb-1" data-i18n="modal_tx_date">التاريخ</label>
-            <input type="date" id="pmtDateInput" required class="w-full atlas-input px-3 py-2 text-sm font-mono" />
+            <input type="date" id="pmtDateInput" name="pmt_date" autocomplete="off" required class="w-full atlas-input px-3 py-2 text-sm font-mono" />
           </div>
           <div>
             <label for="pmtNoteInput" class="block text-xs font-medium text-subink mb-1" data-i18n="label_payment_note">ملاحظات الدفعة (اختياري)</label>
-            <input type="text" id="pmtNoteInput" data-i18n-placeholder="placeholder_payment_note" class="w-full atlas-input px-3 py-2 text-sm" placeholder="مثال: الدفعة المقدمة عند توقيع العقد" />
+            <input type="text" id="pmtNoteInput" name="pmt_note" autocomplete="off" data-i18n-placeholder="placeholder_payment_note" class="w-full atlas-input px-3 py-2 text-sm" placeholder="مثال: الدفعة المقدمة عند توقيع العقد" />
           </div>
         </div>
         <div class="flex justify-end gap-2 pt-2">
@@ -2074,15 +2109,15 @@
     </div>
   </div>
 
-  <!-- 11. Encrypted Vault Passphrase Prompt Modal (Supports Export Confirmation + Eye Toggle) -->
+  <!-- 11. Encrypted Vault Passphrase Prompt Modal -->
   <div id="passwordPromptModal" role="dialog" aria-modal="true" aria-labelledby="pwdModalTitle" class="modal-backdrop fixed inset-0 z-[115] bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4 no-print">
     <div class="atlas-dialog max-w-sm w-full p-6 space-y-4">
       <div class="flex items-start justify-between gap-2">
-        <div>
+        <div class="min-w-0">
           <h3 id="pwdModalTitle" class="font-display text-base font-bold text-ink" data-i18n="modal_password_title">حماية الخزنة المشفرة (.PTW)</h3>
           <p id="pwdModalDesc" class="text-xs text-subink mt-1"></p>
         </div>
-        <button type="button" id="btnPwdCloseX" data-i18n-aria="aria_close_modal" aria-label="Close" class="w-8 h-8 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well">
+        <button type="button" id="btnPwdCloseX" data-i18n-aria="aria_close_modal" aria-label="Close" class="w-8 h-8 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well shrink-0">
           <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
       </div>
@@ -2093,8 +2128,10 @@
             <input
               type="password"
               id="pwdPromptInput"
+              name="vault_password"
               required
               autocomplete="new-password"
+              spellcheck="false"
               data-i18n-placeholder="placeholder_password"
               placeholder="••••••"
               class="w-full atlas-input pe-9 px-3 py-2 text-sm"
@@ -2116,7 +2153,9 @@
             <input
               type="password"
               id="pwdConfirmInput"
+              name="vault_password_confirm"
               autocomplete="new-password"
+              spellcheck="false"
               data-i18n-placeholder="placeholder_confirm_password"
               placeholder="••••••"
               class="w-full atlas-input pe-9 px-3 py-2 text-sm"
@@ -2144,7 +2183,7 @@
   <!-- 12. Smart CSV Import Wizard Modal -->
   <div id="csvImportModal" role="dialog" aria-modal="true" aria-labelledby="csvModalTitle" class="modal-backdrop fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden flex items-center justify-center p-4 no-print">
     <div class="atlas-dialog max-w-lg w-full p-6 space-y-4 max-h-[90dvh] overflow-y-auto">
-      <div class="flex items-center justify-between">
+      <div class="flex items-center justify-between gap-2">
         <h3 id="csvModalTitle" class="font-display text-base font-bold text-ink" data-i18n="csv_import_title">معالج الاستيراد الذكي من ملف CSV</h3>
         <button type="button" data-i18n-aria="aria_close_modal" aria-label="Close" class="close-modal w-9 h-9 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well">
           <i class="fa-solid fa-xmark" aria-hidden="true"></i>
@@ -2153,22 +2192,22 @@
       <div class="space-y-3">
         <div>
           <label for="csvFileInput" class="block text-xs font-medium text-subink mb-1.5" data-i18n="label_csv_file">اختر ملف (.CSV) من جهازك:</label>
-          <input type="file" id="csvFileInput" accept=".csv" class="block w-full text-xs text-subink file:me-3 file:py-2 file:px-4 file:rounded-xl file:border file:border-hairline file:text-xs file:font-bold file:bg-well file:text-brand-400 hover:file:border-[var(--color-border-strong)] cursor-pointer" />
+          <input type="file" id="csvFileInput" name="csv_file" accept=".csv" class="block w-full text-xs text-subink file:me-3 file:py-2 file:px-4 file:rounded-xl file:border file:border-hairline file:text-xs file:font-bold file:bg-well file:text-brand-400 hover:file:border-[var(--color-border-strong)] cursor-pointer" />
         </div>
         <div id="csvPreviewBox" class="hidden space-y-3 atlas-well p-3.5">
           <div class="text-xs text-subink font-bold" id="csvRowsInfo"></div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
             <div>
               <label for="csvColTitle" class="text-subink block mb-1" data-i18n="csv_col_title">عمود البيان / الوصف:</label>
-              <select id="csvColTitle" class="w-full atlas-input px-2 py-1.5"></select>
+              <select id="csvColTitle" name="csv_col_title" class="w-full atlas-input px-2 py-1.5"></select>
             </div>
             <div>
               <label for="csvColAmount" class="text-subink block mb-1" data-i18n="csv_col_amount">عمود المبلغ:</label>
-              <select id="csvColAmount" class="w-full atlas-input px-2 py-1.5"></select>
+              <select id="csvColAmount" name="csv_col_amount" class="w-full atlas-input px-2 py-1.5"></select>
             </div>
             <div>
               <label for="csvColDate" class="text-subink block mb-1" data-i18n="csv_col_date">عمود التاريخ:</label>
-              <select id="csvColDate" class="w-full atlas-input px-2 py-1.5"></select>
+              <select id="csvColDate" name="csv_col_date" class="w-full atlas-input px-2 py-1.5"></select>
             </div>
           </div>
         </div>
@@ -2184,16 +2223,16 @@
   <div id="currencyMigrateModal" role="dialog" aria-modal="true" aria-labelledby="currMigrateTitle" class="modal-backdrop fixed inset-0 z-[112] bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4 no-print">
     <div class="atlas-dialog max-w-md w-full p-6 space-y-4">
       <div class="flex items-start justify-between gap-3">
-        <div class="flex items-start gap-3">
-          <div class="w-10 h-10 rounded-xl bg-well border border-hairline flex items-center justify-center text-brand-400 shrink-0" aria-hidden="true">
+        <div class="flex items-start gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-well flex items-center justify-center text-brand-400 shrink-0" aria-hidden="true">
             <i class="fa-solid fa-money-bill-transfer text-lg"></i>
           </div>
-          <div>
+          <div class="min-w-0">
             <h3 id="currMigrateTitle" class="font-display text-base font-bold text-ink" data-i18n="convert_currency_title">تغيير العملة الأساسية للمحفظة</h3>
             <p id="currMigrateDesc" class="text-xs text-subink mt-1 leading-relaxed"></p>
           </div>
         </div>
-        <button type="button" id="btnCurrMigrateCancelX" data-i18n-aria="aria_close_modal" aria-label="Close" class="w-8 h-8 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well">
+        <button type="button" id="btnCurrMigrateCancelX" data-i18n-aria="aria_close_modal" aria-label="Close" class="w-8 h-8 rounded-lg flex items-center justify-center text-subink hover:text-ink hover:bg-well shrink-0">
           <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
       </div>
@@ -2222,9 +2261,9 @@
         <div class="w-10 h-10 rounded-xl bg-negative-soft border text-negative flex items-center justify-center shrink-0" aria-hidden="true">
           <i class="fa-solid fa-triangle-exclamation text-lg"></i>
         </div>
-        <div>
+        <div class="min-w-0">
           <h3 id="confirmModalTitle" class="font-display text-base font-bold text-ink">تأكيد</h3>
-          <p id="confirmModalMessage" class="text-xs text-subink mt-1 leading-relaxed">...</p>
+          <p id="confirmModalMessage" class="text-xs text-subink mt-1 leading-relaxed"></p>
         </div>
       </div>
       <div class="flex justify-end gap-2 pt-2">
@@ -2237,7 +2276,7 @@
   <!-- 15. PIN Lock Screen Overlay -->
   <div id="pinLockScreen" role="dialog" aria-modal="true" aria-labelledby="pinLockScreenTitle" class="fixed inset-0 z-[100] bg-canvas/98 backdrop-blur-md hidden flex flex-col items-center justify-center p-6 no-print">
     <div class="atlas-dialog max-w-xs w-full p-6 text-center space-y-5">
-      <div class="w-14 h-14 mx-auto rounded-2xl bg-well border border-hairline text-brand-400 flex items-center justify-center text-2xl" aria-hidden="true">
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-well text-brand-400 flex items-center justify-center text-2xl" aria-hidden="true">
         <i class="fa-solid fa-shield-halved"></i>
       </div>
       <div>
@@ -2248,10 +2287,12 @@
         <input
           type="password"
           id="pinUnlockInput"
+          name="pin_unlock"
           maxlength="4"
           inputmode="numeric"
           pattern="[0-9]*"
           autocomplete="off"
+          spellcheck="false"
           required
           data-i18n-placeholder="pin_enter_placeholder"
           class="w-full atlas-input text-center text-2xl font-mono tracking-widest px-4 py-3"
@@ -2262,7 +2303,7 @@
           فتح المحفظة
         </button>
       </form>
-      <div class="pt-3 border-t border-hairline">
+      <div class="pt-3 border-t border-hairline/80">
         <button type="button" id="btnForgotPin" class="text-xs text-subink hover:text-negative underline" data-i18n="btn_forgot_pin">
           نسيت رمز المرور؟
         </button>
@@ -2273,7 +2314,7 @@
   <!-- Toast Notification Container -->
   <div id="toastContainer" role="status" aria-live="polite" class="fixed bottom-16 sm:bottom-4 end-4 z-[120] flex flex-col gap-2 pointer-events-none max-w-xs w-full no-print"></div>
 
-  <!-- Application Scripts -->
+  <!-- Application Scripts (Untouched Business Logic & APIs) -->
   <script src="js/i18n.js"></script>
   <script src="js/db.js"></script>
   <script src="js/app.js"></script>

@@ -1,6 +1,6 @@
 /* ==========================================================================
-   PureTech Wallet — Atlas Oasis Design System Stylesheet
-   Petroleum Teal & Warm Copper Sovereign Wealth Ledger
+   PureTech Wallet — Atlas Oasis UI Stylesheet (V11.1 Calm Sanctuary Edition)
+   Petroleum Teal & Warm Copper — Visual / Typography / Tokens Only
    ========================================================================== */
 
 :root {
@@ -8,12 +8,12 @@
 
   /* RGB Channels for Tailwind Alpha Utilities */
   --rgb-bg: 7 19 22;
-  --rgb-card: 15 33 38;
-  --rgb-muted: 22 45 51;
-  --rgb-border: 33 61 68;
-  --rgb-border-strong: 52 94 104;
-  --rgb-fg: 240 247 246;
-  --rgb-muted-fg: 148 179 184;
+  --rgb-card: 14 31 37;
+  --rgb-muted: 21 41 48;
+  --rgb-border: 27 51 59;
+  --rgb-border-strong: 82 126 137;
+  --rgb-fg: 242 247 246;
+  --rgb-muted-fg: 153 182 188;
 
   --rgb-brand-50: 240 253 250;
   --rgb-brand-100: 204 251 241;
@@ -37,19 +37,19 @@
 
   /* Concrete Semantic Tokens */
   --color-background: #071316;
-  --color-card: #0F2126;
-  --color-muted: #162D33;
-  --color-border: #213D44;
-  --color-border-strong: #345E68;
-  --color-foreground: #F0F7F6;
-  --color-muted-foreground: #94B3B8;
+  --color-card: #0E1F25;
+  --color-muted: #152930;
+  --color-border: #1B333B;
+  --color-border-strong: #527E89;
+  --color-foreground: #F2F7F6;
+  --color-muted-foreground: #99B6BC;
 
   --color-primary: #2DD4BF;
   --color-on-primary: #071316;
   --color-primary-solid: #0F766E;
   --color-on-primary-solid: #FFFFFF;
 
-  --color-secondary: #162D33;
+  --color-secondary: #162C33;
   --color-on-secondary: #E2F1EF;
 
   --color-accent: #FB923C;
@@ -64,8 +64,8 @@
   --color-ring: #2DD4BF;
 
   --chart-net-line: #FB923C;
-  --chart-grid: rgba(148, 179, 184, 0.14);
-  --chart-tick: #94B3B8;
+  --chart-grid: rgba(153, 182, 188, 0.12);
+  --chart-tick: #99B6BC;
 
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --shadow-overlay: 0 24px 48px -12px rgba(2, 10, 12, 0.72);
@@ -76,8 +76,8 @@ html.light-theme {
 
   --rgb-bg: 244 248 247;
   --rgb-card: 255 255 255;
-  --rgb-muted: 230 240 238;
-  --rgb-border: 197 217 213;
+  --rgb-muted: 232 241 239;
+  --rgb-border: 205 223 219;
   --rgb-border-strong: 107 142 136;
   --rgb-fg: 15 36 38;
   --rgb-muted-fg: 63 83 86;
@@ -102,8 +102,8 @@ html.light-theme {
 
   --color-background: #F4F8F7;
   --color-card: #FFFFFF;
-  --color-muted: #E6F0EE;
-  --color-border: #C5D9D5;
+  --color-muted: #E8F1EF;
+  --color-border: #CDDFDB;
   --color-border-strong: #6B8E88;
   --color-foreground: #0F2426;
   --color-muted-foreground: #3F5356;
@@ -128,14 +128,14 @@ html.light-theme {
   --color-ring: #0F766E;
 
   --chart-net-line: #9A3412;
-  --chart-grid: rgba(15, 36, 38, 0.10);
+  --chart-grid: rgba(15, 36, 38, 0.08);
   --chart-tick: #3F5356;
 
-  --shadow-overlay: 0 24px 48px -12px rgba(15, 36, 38, 0.18);
+  --shadow-overlay: 0 24px 48px -12px rgba(15, 36, 38, 0.16);
 }
 
 /* ==========================================================================
-   Typography & Script Pairing (Readex Pro for AR | Space Grotesk + DM Sans for EN/ES)
+   Base Platform, Safe Areas & Interaction Craft (Web Interface Guidelines)
    ========================================================================== */
 html {
   background-color: var(--color-background);
@@ -143,6 +143,13 @@ html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (pointer: fine) {
+  html {
+    overscroll-behavior: none;
+  }
 }
 
 body {
@@ -156,17 +163,26 @@ body {
 html[lang="ar"],
 html[dir="rtl"] body {
   font-family: 'Readex Pro', system-ui, -apple-system, sans-serif;
-  line-height: 1.6;
+  line-height: 1.65;
 }
 
 html[lang="en"],
 html[lang="es"],
 html[dir="ltr"] body {
   font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
-/* Display Headings (Latin uses Space Grotesk; Arabic uses Readex Pro without negative tracking) */
+/* Balanced Display Headings + Scroll Margin for Sticky Header */
+h1, h2, h3, h4 {
+  text-wrap: balance;
+  scroll-margin-top: 96px;
+}
+
+[id^="tab-"] {
+  scroll-margin-top: 96px;
+}
+
 html[dir="ltr"] h1,
 html[dir="ltr"] h2,
 html[dir="ltr"] h3,
@@ -183,7 +199,7 @@ html[dir="rtl"] .font-display {
   letter-spacing: 0;
 }
 
-/* True Monospace + Tabular Numerals ONLY on data, measurements, amounts & dates (never <select>) */
+/* Tabular Monospace only on quantitative values, dates & codes */
 .font-mono,
 input[type="number"],
 input[type="date"],
@@ -203,7 +219,20 @@ td:has(input[type="number"]) {
   unicode-bidi: isolate;
 }
 
-/* Browser Surface Craft: Selection, Caret, Focus Rings & Custom Scrollbars */
+/* Explicit Windows Dark/Light Mode styling for native <select> */
+select,
+select option {
+  background-color: var(--color-card);
+  color: var(--color-foreground);
+}
+
+#globalContextBar select,
+header select {
+  background-color: var(--color-card);
+  color: var(--color-foreground);
+}
+
+/* Selection, Focus Rings & Touch Action */
 ::selection {
   background-color: rgb(var(--rgb-brand-500) / 0.28);
   color: var(--color-foreground);
@@ -231,7 +260,6 @@ label[for] {
   outline: none;
 }
 
-/* Visually Hidden Utility for Accessible Labels & Screen Readers */
 .sr-only-input {
   position: absolute;
   width: 1px;
@@ -264,12 +292,12 @@ label[for] {
 }
 
 /* ==========================================================================
-   Surface Hierarchy (Single-Declaration Architectural Elevation)
+   Calm Sanctuary Surfaces (Soft Hierarchy Without Cage Borders)
    ========================================================================== */
 .atlas-card {
   background-color: var(--color-card);
   border: 1px solid var(--color-border);
-  border-radius: 16px;
+  border-radius: 20px;
   transition: border-color 180ms var(--ease-out-expo), background-color 180ms var(--ease-out-expo);
 }
 
@@ -277,17 +305,35 @@ label[for] {
   border-color: var(--color-border-strong);
 }
 
+/* Signature Hero Balance Card (Calm Oasis Anchor) */
+.atlas-hero {
+  background:
+    radial-gradient(95% 120% at 95% 5%, rgb(var(--rgb-brand-500) / 0.14) 0%, transparent 58%),
+    var(--color-card);
+  border: 1px solid rgb(var(--rgb-brand-400) / 0.24);
+  border-radius: 24px;
+}
+
+html.light-theme .atlas-hero {
+  background:
+    radial-gradient(95% 120% at 95% 5%, rgb(var(--rgb-brand-500) / 0.08) 0%, transparent 58%),
+    var(--color-card);
+  border: 1px solid var(--color-border);
+}
+
+/* Inner soft well — very subtle separation instead of hard inner cages */
 .atlas-well {
   background-color: var(--color-muted);
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
+  border: 1px solid rgb(var(--rgb-muted-fg) / 0.12);
+  border-radius: 14px;
+  transition: border-color 160ms var(--ease-out-expo), background-color 160ms var(--ease-out-expo);
 }
 
 .atlas-dialog {
   background-color: var(--color-card);
   border: 1px solid var(--color-border-strong);
   box-shadow: var(--shadow-overlay);
-  border-radius: 16px;
+  border-radius: 20px;
 }
 
 .modal-backdrop {
@@ -296,9 +342,9 @@ label[for] {
 
 .atlas-input {
   background-color: var(--color-muted);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   color: var(--color-foreground);
-  border-radius: 10px;
+  border-radius: 12px;
   transition: border-color 150ms var(--ease-out-expo), box-shadow 150ms var(--ease-out-expo);
 }
 
@@ -311,8 +357,9 @@ label[for] {
   border-color: var(--color-border-strong);
 }
 
-.atlas-input:focus {
+.atlas-input:focus-visible {
   border-color: var(--color-ring);
+  box-shadow: 0 0 0 3px rgb(var(--rgb-brand-400) / 0.16);
 }
 
 .atlas-input[aria-invalid="true"] {
@@ -322,6 +369,7 @@ label[for] {
 .atlas-btn-primary {
   background-color: var(--color-primary-solid);
   color: var(--color-on-primary-solid);
+  border-radius: 12px;
   transition: background-color 160ms var(--ease-out-expo), transform 140ms var(--ease-out-expo);
 }
 
@@ -332,6 +380,7 @@ label[for] {
 .atlas-btn-accent {
   background-color: var(--color-primary);
   color: var(--color-on-primary);
+  border-radius: 12px;
   transition: opacity 160ms var(--ease-out-expo), transform 140ms var(--ease-out-expo);
 }
 
@@ -343,6 +392,7 @@ label[for] {
   background-color: rgb(var(--rgb-copper-500) / 0.14);
   color: rgb(var(--rgb-copper-400));
   border: 1px solid rgb(var(--rgb-copper-400) / 0.35);
+  border-radius: 12px;
   transition: background-color 160ms var(--ease-out-expo), border-color 160ms var(--ease-out-expo);
 }
 
@@ -360,27 +410,27 @@ label[for] {
 
 .bg-positive-soft {
   background-color: rgb(var(--rgb-positive) / 0.12);
-  border-color: rgb(var(--rgb-positive) / 0.32);
+  border-color: rgb(var(--rgb-positive) / 0.28);
 }
 
 .bg-negative-soft {
   background-color: rgb(var(--rgb-negative) / 0.12);
-  border-color: rgb(var(--rgb-negative) / 0.32);
+  border-color: rgb(var(--rgb-negative) / 0.28);
 }
 
 .bg-warning-soft {
   background-color: rgb(var(--rgb-warning) / 0.14);
-  border-color: rgb(var(--rgb-warning) / 0.35);
+  border-color: rgb(var(--rgb-warning) / 0.32);
 }
 
 .bg-copper-soft {
   background-color: rgb(var(--rgb-copper-400) / 0.12);
-  border-color: rgb(var(--rgb-copper-400) / 0.32);
+  border-color: rgb(var(--rgb-copper-400) / 0.28);
 }
 
 .bg-ocean-soft {
   background-color: rgb(var(--rgb-ocean-400) / 0.12);
-  border-color: rgb(var(--rgb-ocean-400) / 0.32);
+  border-color: rgb(var(--rgb-ocean-400) / 0.28);
 }
 
 /* Privacy Blur */
@@ -394,7 +444,6 @@ label[for] {
   transition: filter 220ms var(--ease-out-expo);
 }
 
-/* Hide scrollbars on horizontal pill/tab nav while keeping swipe usability */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -405,7 +454,7 @@ label[for] {
 }
 
 /* ==========================================================================
-   Intentional Motion (Exponential Ease-Out + Reduced Motion Respect)
+   Intentional Motion (Compositor-Friendly + Reduced Motion)
    ========================================================================== */
 @keyframes fadeIn {
   from {
@@ -489,6 +538,7 @@ label[for] {
   }
 
   .atlas-card,
+  .atlas-hero,
   .atlas-well {
     background: #FFFFFF !important;
     border: 1px solid #C5D9D5 !important;
@@ -515,6 +565,6 @@ label[for] {
 
   .text-positive { color: #047857 !important; }
   .text-negative { color: #B91C1C !important; }
-  .text-copper   { color: #C2410C !important; }
+  .text-copper   { color: #9A3412 !important; }
   .text-ocean    { color: #0369A1 !important; }
 }
